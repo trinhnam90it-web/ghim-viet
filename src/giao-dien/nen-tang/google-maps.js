@@ -21,17 +21,25 @@ const recent = () => revs().filter(r => r.date > last());
 /** Bài đã đăng trong 30 ngày: theo Google, cộng các bài phần mềm vừa đăng sau lần cập nhật gần nhất. */
 const posts30 = () => cong(chs().map(c => { const own = Z().contents.filter(x => x.type === 'post').flatMap(x => x.publications).filter(p => p.channel_id === c.id && p.status === 'published' && (!c.connected || p.published_at > (c.synced_at || ''))).map(p => +new Date(p.published_at)); return [...(c.connected ? (c.data.posts || []).map(x => +new Date(x)) : []), ...own].filter(t => t > last()).length; }));
 
+/** Các mục loại t đã đăng bằng phần mềm (hoặc đã bấm Đã đăng tay) sau thời điểm tu. */
+const daDang = (t, tu = '') => Z().contents.filter(x => x.type === t && x.publications.some(p => p.status === 'published' && (p.published_at || '') > tu));
+const SP_DU = 6, DV_DU = 5; // số sản phẩm, dịch vụ nên có trên mỗi hồ sơ
+/** Google không cho đọc sản phẩm, nên lấy số người dùng khai rồi cộng các mục đăng sau lúc khai. */
+const soSP = () => { const k = ch()?.data.sanPham; return (k?.n || 0) + daDang('product', k?.luc).length; };
+/** Dịch vụ thì đọc được từ Google, cộng các mục vừa thêm sau lần cập nhật gần nhất. */
+const soDV = () => { const c = ch(), co = c?.data.dichVu || [], ten = new Set(co.map(t => t.toLowerCase())); return co.length + daDang('service', c?.connected ? c.synced_at || '' : '').filter(x => !ten.has(x.title.trim().toLowerCase())).length; };
+
 /* Điểm luôn tính từ dữ liệu hiện tại của hồ sơ */
 function audit() {
-  const c = Z().info, R = revs(), dem = t => Z().contents.filter(x => x.type === t && x.publications.some(p => p.status === 'published')).length, items = dem('product') + Math.max(dem('service'), ch()?.data.dichVu?.length || 0), last30 = posts30(), photos = anhCo();
+  const c = Z().info, R = revs(), sp = soSP(), dv = soDV(), last30 = posts30(), photos = anhCo();
   const w = R.filter(r => !r.reply).length, rr = R.length ? 1 - w / R.length : 0, a = avg(R), n30 = recent().length, noi = ch()?.connected, sua = noi ? 'gbp' : 'editbiz';
-  const T = (g, name, max, k, nowT, todo, act) => ({ g, name, max, got: Math.round(max * Math.min(1, Math.max(0, k))), now: nowT, todo, act });
+  const T = (g, name, max, k, nowT, todo, act, act2) => ({ g, name, max, act2, got: Math.round(max * Math.min(1, Math.max(0, k))), now: nowT, todo, act });
   return [
     T('Thông tin', 'Tên và danh mục chính', 8, +!!(Z().name && c.cat), c.cat || 'Chưa có', 'Chọn danh mục chính', sua), T('Thông tin', 'Danh mục phụ', 6, +!!c.cats2.length, c.cats2.join(', ') || 'Chưa có', 'Thêm danh mục phụ', noi ? 'danhmuc' : 'editbiz'),
     T('Thông tin', 'Địa chỉ và số điện thoại', 8, (!!c.addr + !!c.phone) / 2, c.addr && c.phone ? 'Đủ' : 'Còn thiếu', 'Điền địa chỉ và số điện thoại', c.addr ? 'editbiz' : sua), T('Thông tin', 'Giờ mở cửa', 6, +!!c.hours, c.hours || 'Chưa có', 'Điền giờ mở cửa', sua),
     T('Thông tin', 'Giờ ngày lễ', 5, +!!c.holiday, c.holiday ? 'Đã đặt' : 'Chưa đặt', 'Đặt giờ mở cửa ngày lễ', noi ? 'giole' : 'editbiz'), T('Thông tin', 'Mô tả từ 250 ký tự', 8, c.desc.length / 250, c.desc.length + ' ký tự', 'Viết mô tả đủ 250 ký tự', 'editbiz'),
     T('Thông tin', 'Website dùng HTTPS', 7, +c.web.startsWith('https://'), c.web || 'Chưa có', 'Thêm website dùng HTTPS', 'editbiz'),
-    T('Nội dung', 'Có từ 50 ảnh', 8, photos / 50, photos + ' ảnh', 'Thêm ảnh cho đủ 50', noi ? 'themanh' : 'maps'), T('Nội dung', 'Hai bài đăng trong 30 ngày', 10, last30 / 2, last30 + ' bài', 'Đăng thêm bài mới', 'new'), T('Nội dung', 'Năm sản phẩm, dịch vụ', 8, items / 5, items + ' mục', 'Thêm dịch vụ hoặc sản phẩm', 'newdv'),
+    T('Nội dung', 'Có từ 50 ảnh', 8, photos / 50, photos + ' ảnh', 'Thêm ảnh cho đủ 50', noi ? 'themanh' : 'maps'), T('Nội dung', 'Hai bài đăng trong 30 ngày', 10, last30 / 2, last30 + ' bài', 'Đăng thêm bài mới', 'new'), T('Nội dung', `Từ ${DV_DU} dịch vụ`, 4, dv / DV_DU, `${dv}/${DV_DU} dịch vụ`, `Cần thêm ${DV_DU - dv} dịch vụ`, 'newdv'), T('Nội dung', `Từ ${SP_DU} sản phẩm`, 4, sp / SP_DU, `${sp}/${SP_DU} sản phẩm`, `Cần thêm ${SP_DU - sp} sản phẩm`, 'newitem', ['khaisp', 'Khai số đang có']),
     T('Đánh giá', 'Điểm trung bình từ 4,5', 8, a >= 4.5 ? 1 : a / 5 * .8, R.length ? nf(a, 1) : 'Chưa có đánh giá để tính', '', ''), T('Đánh giá', 'Năm đánh giá mới trong 30 ngày', 8, n30 / 5, n30 + ' đánh giá', '', ''),
     T('Đánh giá', 'Trả lời từ 95% đánh giá', 10, rr >= .95 && w < 4 ? 1 : rr * .7, R.length ? w ? `Còn ${w} chưa trả lời` : 'Đã trả lời hết' : 'Chưa có đánh giá để trả lời', w && 'Trả lời các đánh giá đang chờ', 'gmreviews')];
 }
@@ -39,7 +47,7 @@ function audit() {
 const canLam = () => (Z().all ? tung().flatMap(d => trong(d, canLam).map(t => ({ ...t, d }))) : audit().filter(t => t.got < t.max && t.todo)).sort((a, b) => (b.max - b.got) - (a.max - a.got));
 /** Điểm SEO. Xem Tất cả thì là điểm trung bình của các hồ sơ. */
 const total = () => Z().all ? Math.round(cong(tung().map(d => trong(d, total))) / (tung().length || 1)) : audit().reduce((s, t) => s + t.got, 0);
-const nutLam = (t, chu) => t.d ? `<button data-a="lam1" data-v="${t.act}|${t.d.id}">${chu}</button>` : `<button data-a="${t.act}">${chu}</button>`, cuaD = t => t.d ? esc(t.d.name) + '. ' : '';
+const nut1 = (t, act, chu) => t.d ? `<button data-a="lam1" data-v="${act}|${t.d.id}">${chu}</button>` : `<button data-a="${act}">${chu}</button>`, nutLam = (t, chu) => (t.act2 ? nut1(t, ...t.act2) : '') + nut1(t, t.act, chu), cuaD = t => t.d ? esc(t.d.name) + '. ' : '';
 /** Một dòng cho mỗi hồ sơ khi xem Tất cả. fn trả câu mô tả của riêng hồ sơ đó. */
 const tungDong = fn => `<div class="list">${tung().map(d => `<div class="line"><div><h3>${esc(d.name)}</h3><p class="m">${trong(d, () => fn(d))}</p></div><button data-a="xemmap" data-v="${d.id}">Xem</button></div>`).join('')}</div>`;
 const period = () => F.m < 0 ? `Năm ${F.y}` : `Tháng ${F.m + 1}/${F.y}`;
@@ -55,18 +63,18 @@ const V = {
 <div class="row"><select data-c="gmo" aria-label="Tháng" style="width:auto">${opts([[-1, 'Cả năm'], ...Array.from({ length: 12 }, (_, i) => [i, 'Tháng ' + (i + 1)])], F.m)}</select><select data-c="gyr" aria-label="Năm" style="width:auto">${opts([now.getFullYear(), now.getFullYear() - 1], F.y)}</select>${noi ? '<button data-a="gmsync">Cập nhật</button>' : ''}<button data-a="report">Báo cáo tháng</button></div>${loi.map(t => `<p>${esc(t)}</p>`).join('')}`)
       + sec(`<div class="figs">${fig(nf(R.length), 'Đánh giá mới', `Tổng ${nf(revs().length)}`, 'gmreviews')}${fig(nf(R.filter(r => r.rating === 5).length), 'Đánh giá 5 sao', `Tổng ${nf(revs().filter(r => r.rating === 5).length)}`, 'gmreviews')}${fig(nf(R.filter(r => r.rating <= 2).length), 'Đánh giá 1, 2 sao', `Tổng ${nf(revs().filter(r => r.rating <= 2).length)}`, 'gmlow')}${fig(nf(anhCo()), 'Ảnh', 'Trên hồ sơ', noi ? 'themanh' : 'maps')}${fig(posts30(), 'Bài đăng', 'Trong 30 ngày', 'contents')}${fig(total(), 'Điểm SEO', B.all ? 'Trung bình, trên 100' : 'Trên 100', 'score')}</div>`)
       + (B.all ? sec(`<h2>Theo từng map</h2>${tungDong(() => `${nf(sum(k))} ${METRICS[k][2]}, ${revs().length ? `★ ${nf(avg(revs()), 1)} (${nf(revs().length)} đánh giá)` : 'chưa có đánh giá'}, ${posts30()} bài trong 30 ngày, điểm SEO ${total()}`)}`) : '')
-      + sec(`<h2>Nên làm trước</h2><div class="list">${T.map(t => `<div class="line"><div><h3>${t.todo}</h3><p class="m">${cuaD(t)}Thêm được ${t.max - t.got} điểm SEO</p></div>${nutLam(t, 'Làm')}</div>`).join('') || empty('Hồ sơ này đã đủ các mục chính.')}</div>`, true);
+      + sec(`<h2>Nên làm trước</h2><div class="list">${T.map(t => `<div class="line"><div><h3>${t.todo}</h3><p class="m">${cuaD(t)}Thêm được ${t.max - t.got} điểm SEO</p></div><div class="row">${nutLam(t, 'Làm')}</div></div>`).join('') || empty('Hồ sơ này đã đủ các mục chính.')}</div>`, true);
   },
   'maps-diem-seo'() {
     if (B.all) {
       const t = total(), viec = canLam(), nhom = g => { const L = audit().filter(x => x.g === g); return `${g} ${cong(L.map(x => x.got))}/${cong(L.map(x => x.max))}`; };
       return hero('Google Maps, Điểm SEO', `<div class="two"><div class="row" style="align-items:flex-end"><div class="big">${t}</div><p style="padding-bottom:12px">điểm trung bình của ${tung().length} map</p></div><div style="display:grid;gap:14px;align-content:center"><p>${viec.length ? `Có ${viec.length} việc nên làm ở các map.` : 'Bạn đã làm hết các việc.'}</p><div class="meter"><i style="width:${t}%"></i></div><div class="row"><button class="go" data-a="rescore">Lưu điểm hôm nay</button><button data-a="editbiz">Bổ sung thông tin</button></div></div></div><p class="m">Đây là điểm nội bộ của phần mềm để biết hồ sơ còn thiếu gì, không phải điểm của Google.</p>`)
         + sec(`<h2>Điểm từng map</h2>${tungDong(() => `${total()}/100. ${['Thông tin', 'Nội dung', 'Đánh giá'].map(nhom).join(', ')}`)}`)
-        + sec(`<h2>Việc nên làm trước</h2><div class="list">${viec.slice(0, 15).map(x => `<div class="line"><div><h3>${x.todo}</h3><p class="m">${cuaD(x)}Hiện tại: ${esc(x.now)}</p></div><div class="row"><span class="tag hot">+${x.max - x.got} điểm</span>${nutLam(x, 'Làm ngay')}</div></div>`).join('') || empty('Không còn việc nào.')}</div>`, true);
+        + sec(`<h2>Việc nên làm trước</h2><div class="list">${viec.map(x => `<div class="line"><div><h3>${x.todo}</h3><p class="m">${cuaD(x)}Hiện tại: ${esc(x.now)}</p></div><div class="row"><span class="tag hot">+${x.max - x.got} điểm</span>${nutLam(x, 'Làm ngay')}</div></div>`).join('') || empty('Không còn việc nào.')}</div>`, true);
     }
     const A = audit(), t = total(), todo = canLam(), them = todo.reduce((s, x) => s + x.max - x.got, 0), h = B.scores.filter(s => s.channel_id === ch()?.id).slice(0, 6);
     return hero('Google Maps, Điểm SEO', `<div class="two"><div class="row" style="align-items:flex-end"><div class="big">${t}</div><p style="padding-bottom:12px">trên 100 điểm</p></div><div style="display:grid;gap:14px;align-content:center"><p>${todo.length ? `Làm xong ${todo.length} việc bên dưới sẽ thêm được ${them} điểm.${them < 100 - t ? ' Phần còn lại tính theo đánh giá của khách.' : ''}` : t === 100 ? 'Hồ sơ đã đạt đủ điểm.' : 'Bạn đã làm hết các việc. Phần còn lại tính theo đánh giá của khách.'}</p><div class="meter"><i style="width:${t}%"></i></div><p class="m">${h.length ? 'Các lần chấm: ' + h.map(x => `${x.total} (${day(x.day + 'T00:00')})`).join(', ') + '.' : 'Bấm Lưu điểm để theo dõi tiến bộ theo thời gian.'}</p><div class="row"><button class="go" data-a="rescore">Lưu điểm hôm nay</button><button data-a="editbiz">Bổ sung thông tin</button></div></div></div><p class="m">Đây là điểm nội bộ của phần mềm để biết hồ sơ còn thiếu gì, không phải điểm của Google.</p>`)
-      + sec(`<h2>Việc cần làm</h2><div class="list">${todo.map(x => `<div class="line"><div><h3>${x.todo}</h3><p class="m">Hiện tại: ${esc(x.now)}</p></div><div class="row"><span class="tag hot">+${x.max - x.got} điểm</span><button data-a="${x.act}">Làm ngay</button></div></div>`).join('') || empty('Không còn việc nào.')}</div>`)
+      + sec(`<h2>Việc cần làm</h2><div class="list">${todo.map(x => `<div class="line"><div><h3>${x.todo}</h3><p class="m">Hiện tại: ${esc(x.now)}</p></div><div class="row"><span class="tag hot">+${x.max - x.got} điểm</span>${nutLam(x, 'Làm ngay')}</div></div>`).join('') || empty('Không còn việc nào.')}</div>`)
       + sec(['Thông tin', 'Nội dung', 'Đánh giá'].map(g => { const L = A.filter(x => x.g === g); return `<div><div class="row sp"><h2>${g}</h2><strong>${L.reduce((s, x) => s + x.got, 0)}/${L.reduce((s, x) => s + x.max, 0)}</strong></div><div class="list">${L.map(x => `<div class="line" style="grid-template-columns:minmax(0,1fr) auto"><div>${x.name}<p class="m" style="overflow-wrap:anywhere">${esc(x.now)}</p></div><strong style="color:var(--${x.got < x.max ? 'hot' : 'ok'})">${x.got}/${x.max}</strong></div>`).join('')}</div></div>`; }).join(''), true, true);
   },
   'maps-doi-thu'() {
@@ -149,9 +157,9 @@ const canNoi = () => { if (!ch1()?.connected) throw new Error('Hồ sơ này ch�
 const re = async () => { await openBiz(B.id); render(); };
 export const googleMaps = {
   id: ID, name: 'Google Maps', icon: 'pin', views: V, after,
-  nutSua: [['danhmuc', 'Sửa danh mục phụ'], ['giole', 'Đặt giờ ngày lễ'], ['themanh', 'Thêm ảnh, video'], ['gbp', 'Mở trang quản lý của Google']],
+  nutSua: [['danhmuc', 'Sửa danh mục phụ'], ['giole', 'Đặt giờ ngày lễ'], ['themanh', 'Thêm ảnh, video'], ['khaisp', 'Khai số sản phẩm đang có'], ['gbp', 'Mở trang quản lý của Google']],
   pages: [{ id: 'maps-hieu-qua', title: 'Hiệu quả', icon: 'bars' }, { id: 'maps-diem-seo', title: 'Điểm SEO', icon: 'score' }, { id: 'maps-doi-thu', title: 'Đối thủ', icon: 'vs' }, { id: 'maps-ma-qr', title: 'Mã QR', icon: 'qr' }],
-  canMot: ['themanh', 'danhmuc', 'giole', 'maps', 'addrival'],
+  canMot: ['khaisp', 'themanh', 'danhmuc', 'giole', 'maps', 'addrival'],
   actions: {
     async xemmap(v) { await openBiz(v); render(); scrollTo(0, 0); },
     metric(v) { F.k = +v; render(); }, month(v) { F.m = F.m === +v ? -1 : +v; render(); }, score() { go('maps-diem-seo'); }, qr() { go('maps-ma-qr'); },
@@ -164,6 +172,7 @@ export const googleMaps = {
     giole: (_, b) => busy(b, 'Đang tải…', async () => { canNoi(); LE = (await viec('docGioLe')).ds; veLe(); }),
     themle(v) { docLe(); LE.push({ ngay: v, nghi: true, mo: '08:00', dong: '17:00' }); veLe(); }, bole(v) { docLe(); LE.splice(v, 1); veLe(); },
     luule: (_, b) => busy(b, 'Đang gửi…', async () => { docLe(); await viec('luuGioLe', { ds: LE }); closeDlg(); await re(); toast('Đã gửi giờ ngày lễ lên Google.'); }),
+    khaisp() { const n = trong(dn(), soSP); dlg(`<h2>Số sản phẩm đang có trên Google</h2><p><strong>${esc(dn().name)}</strong></p><p class="m">Google không cho phần mềm đọc danh sách sản phẩm. Bạn mở hồ sơ trên Google, đếm số sản phẩm rồi điền vào đây. Sau này bạn đăng thêm và bấm Đã đăng tay thì phần mềm tự cộng.</p><form class="form" data-form="khaisp">${field('spn', 'Số sản phẩm', n, 'type="number" inputmode="numeric" min="0" max="10000" required')}<div class="row foot"><button class="go">Lưu</button><button type="button" data-a="gbp">Mở trang quản lý của Google</button><button type="button" data-a="close">Hủy</button></div></form>`); },
     themanh() { canNoi(); dlg(`<h2>Thêm ảnh, video vào hồ sơ</h2><form class="form" data-form="anhmaps"><label>Chọn ảnh hoặc video, tối đa 10 tệp mỗi lần<input id="manh" type="file" accept="image/*,video/*" multiple required></label><p class="m">Ảnh và video sẽ hiện công khai trên Google Maps của ${esc(dn().name)}. Ảnh có cạnh ngắn từ 250 điểm. Video dài tối đa 30 giây, nặng tối đa 75 MB, độ nét từ 720p.</p><div class="row foot"><button class="go">Đưa lên Google</button><button type="button" data-a="close">Hủy</button></div></form>`); },
     gmsync: (_, b) => busy(b, 'Đang cập nhật…', () => capNhat(chs().filter(c => c.connected), b)),
     report() { dlg(`<h2>Báo cáo tháng</h2><div class="rep">${esc(reportText())}</div><div class="row foot"><button class="go" data-a="copyrep">Sao chép</button><button data-a="csv">Tải bảng cả năm (CSV)</button><button data-a="close">Đóng</button></div>`); }, copyrep() { copy(reportText()); },
@@ -179,6 +188,7 @@ export const googleMaps = {
   inputs: { qtext(v) { Q.text = v; after(); }, qlink() { after(); } },
   files: { async qlogo(f) { Q.logo = await shrink(f, 600); } },
   forms: {
+    khaisp: (g, b) => busy(b, 'Đang lưu…', async () => { await api(`channels/${ch1().id}/san-pham`, 'PUT', { n: g('spn') }); closeDlg(); await re(); toast('Đã lưu số sản phẩm.'); }),
     timdm: (g, b) => busy(b, 'Đang tìm…', async () => { DM.tim = g('dmq'); DM.ds = (await viec('timDanhMuc', { tim: DM.tim })).ds; veDM(); }),
     anhmaps: (_, b) => busy(b, 'Đang gửi…', async () => {
       const kenh = ch1().id, L = [...$('#manh').files].slice(0, 10), loi = []; let ok = 0;

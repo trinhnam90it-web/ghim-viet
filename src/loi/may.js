@@ -80,6 +80,8 @@ on('GET', 'businesses/:id/data', async ({ id }) => {
   };
 });
 on('PUT', 'channels/:id/data', async ({ id, body }) => { const link = str(body.reviewLink, 500, 'link đánh giá'); if (link && !/^https:\/\/\S+$/.test(link)) throw new Fail('Link phải bắt đầu bằng https://'); const { d } = await kenhCua(id); await kho.suaDN(d.id, d => { d.channels.find(c => c.id === id).data.reviewLink = link; }); });
+/** Số sản phẩm đang có trên nền tảng, do người dùng tự đếm. luc là lúc khai. */
+on('PUT', 'channels/:id/san-pham', async ({ id, body }) => { const { d } = await kenhCua(id); await kho.suaDN(d.id, d => { d.channels.find(c => c.id === id).data.sanPham = { n: Math.round(num(body.n, 1e4)), luc: now() }; }); });
 on('POST', 'channels/:id/score', async ({ id, body }) => { const { d } = await kenhCua(id), day = now(7 * 36e5).slice(0, 10); await kho.suaDN(d.id, d => { const c = d.channels.find(c => c.id === id); c.scores = [...c.scores.filter(s => s.day !== day), { day, total: Math.round(num(body.total, 100)) }]; }); });
 on('POST', 'businesses/:id/competitors', async ({ id, body }) => { const x = { id: newId(), platform: P(body.platform).id, data: { name: str(body.name, 120, 'tên đối thủ', true), star: num(body.star, 5), n: num(body.n, 1e7), fresh: num(body.fresh, 1e6), photos: num(body.photos, 1e6), posts: num(body.posts, 1e5), km: num(body.km, 2e4) } }; await kho.suaDN(id, d => { d.competitors.push(x); }); });
 on('DELETE', 'competitors/:id', async ({ id }) => { const { d } = await tim(d => d.competitors.find(c => c.id === id), 'Không tìm thấy đối thủ này.'); await kho.suaDN(d.id, d => { d.competitors = d.competitors.filter(c => c.id !== id); }); });

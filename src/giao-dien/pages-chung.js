@@ -169,7 +169,7 @@ export const actions = {
   mobai(v) { F.tab = v; go('noi-dung'); }, quaylai() { const v = F.ve; quenLoc(); go(v || 'tong-quan'); },
   syncall: (_, b) => syncAll(b), async contents() { const v = D?.ve; if (D?.tat && !B.all) await openBiz(''); go(v && trangNay() === 'soan' ? v : 'noi-dung'); }, themnk() { F.nkshow = (F.nkshow || 30) + 30; render(); },
   async sample(_, b) { await busy(b, 'Đang thêm…', async () => { const { id } = await api('sample', 'POST', {}); O = null; await refresh(id); toast('Đã thêm hai doanh nghiệp mẫu.'); }); },
-  tab(v) { F.tab = v; render(); }, new: (_, b, d) => soanMoi('post', d), newitem: () => soanMoi('product'), newdv: (_, b, d) => soanMoi('service', d),
+  tab(v) { F.tab = v; render(); }, new: (_, b, d) => soanMoi('post', d), newitem: (_, b, d) => soanMoi('product', d), newdv: (_, b, d) => soanMoi('service', d),
   syncbiz: (_, b) => busy(b, 'Đang cập nhật…', async () => { const C = B.channels.filter(c => c.connected); if (!C.length) throw new Error('Hồ sơ này chưa kết nối tài khoản.'); await capNhat(C, b); }),
   baianh: v => moBai(v, c => blank('post', { title: c.title, body: c.body + (c.options.price ? `\n\nGiá: ${money(c.options.price)}` : ''), anh: anhCua(c).map(id => ({ id })) })),
   editc: v => moBai(v, c => fromContent(c, true)), dup: v => moBai(v, c => fromContent(c)),
