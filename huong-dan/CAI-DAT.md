@@ -10,7 +10,7 @@ Trong kho trên GitHub: Settings, Pages, chọn nhánh `main`, thư mục `/docs
 
 Làm trong đúng dự án Google Cloud đã được duyệt quyền Business Profile API.
 
-1. APIs & Services, Library: bật Google My Business API, My Business Account Management API, My Business Business Information API, Business Profile Performance API và Google Drive API.
+1. APIs & Services, Library: bật Google My Business API (bài đăng, ảnh), Business Profile Reviews API (đánh giá), My Business Account Management API, My Business Business Information API, Business Profile Performance API và Google Drive API.
 2. Google Auth Platform: điền tên phần mềm và email. Mục Data Access thêm hai quyền `business.manage` và `drive.file`.
 3. Clients, Create client, loại **Web application**. Mục **Authorized JavaScript origins** điền địa chỉ gốc của trang, ví dụ `https://trinhnam90it-web.github.io` (không có phần sau tên miền). Không cần điền redirect URI.
 4. Chép **Client ID** (đuôi `.apps.googleusercontent.com`) vào `tinh/cau-hinh.js`, chạy `npm run dong-goi`, rồi đưa lên GitHub. **Không dùng tới client secret.**

@@ -1,14 +1,14 @@
 import { Fail, DRIVE } from '../loi/chung.js';
 
 const DAYS = { MONDAY: 'Thứ 2', TUESDAY: 'Thứ 3', WEDNESDAY: 'Thứ 4', THURSDAY: 'Thứ 5', FRIDAY: 'Thứ 6', SATURDAY: 'Thứ 7', SUNDAY: 'Chủ nhật' };
-const STAR = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5 };
 const CTA = { 'Gọi ngay': 'CALL', 'Đặt lịch': 'BOOK', 'Đặt hàng': 'ORDER', 'Mua ngay': 'SHOP', 'Tìm hiểu thêm': 'LEARN_MORE', 'Đăng ký': 'SIGN_UP' };
 const METRIC = { BUSINESS_DIRECTION_REQUESTS: 'directions', CALL_CLICKS: 'calls', WEBSITE_CLICKS: 'web', BUSINESS_BOOKINGS: 'bookings', BUSINESS_IMPRESSIONS_DESKTOP_MAPS: 'views', BUSINESS_IMPRESSIONS_DESKTOP_SEARCH: 'views', BUSINESS_IMPRESSIONS_MOBILE_MAPS: 'views', BUSINESS_IMPRESSIONS_MOBILE_SEARCH: 'views' };
 const READ = 'name,title,storefrontAddress,phoneNumbers,categories,websiteUri,regularHours,specialHours,profile,metadata';
 const ymd = s => { const [year, month, day] = s.split('-').map(Number); return { year, month, day }; };
 const hm = t => `${t?.hours ?? 0}:${String(t?.minutes ?? 0).padStart(2, '0')}`;
 
-const host = { v4: 'https://mybusiness.googleapis.com/v4/', acc: 'https://mybusinessaccountmanagement.googleapis.com/v1/', info: 'https://mybusinessbusinessinformation.googleapis.com/v1/', perf: 'https://businessprofileperformance.googleapis.com/v1/' };
+// v4 (Google My Business API) giờ chỉ còn dùng cho bài đăng và ảnh. Đánh giá dùng API riêng, Google ra tháng 12/2026, còn ở bản alpha nên có thể đổi.
+const host = { v4: 'https://mybusiness.googleapis.com/v4/', rev: 'https://businessprofilereviews.googleapis.com/v1alpha/', acc: 'https://mybusinessaccountmanagement.googleapis.com/v1/', info: 'https://mybusinessbusinessinformation.googleapis.com/v1/', perf: 'https://businessprofileperformance.googleapis.com/v1/' };
 
 export function googleMaps() {
   async function call(token, url, method = 'GET', body) {
@@ -20,7 +20,10 @@ export function googleMaps() {
     const m = j.error?.message || 'mã lỗi ' + r.status;
     if (r.status === 429) throw new Fail(/quota/i.test(m) ? 'Google báo hết hạn mức API. Nếu đây là lần đầu, có thể đơn xin quyền chưa được duyệt.' : 'Google đang giới hạn tốc độ, bạn thử lại sau ít phút.');
     if (r.status === 401) throw new Fail('Phiên Google đã hết, bạn kết nối lại nhé.', { hetPhien: true });
-    if (r.status === 403) throw new Fail(/has not been used|disabled/i.test(m) ? 'API của Google chưa được bật cho dự án này, hoặc đơn xin quyền chưa được duyệt.' : 'Google chưa cho phép: ' + m, { chuaBat: /has not been used|disabled/i.test(m) });
+    if (r.status === 403) {
+      const chuaBat = /has not been used|disabled/i.test(m), phan = url.startsWith(host.v4) ? 'phần bài đăng và ảnh' : url.startsWith(host.rev) ? 'phần đánh giá' : '';
+      throw new Fail(!chuaBat ? 'Google chưa cho phép: ' + m : phan ? `Google chưa mở ${phan} cho phần mềm này.` : 'API của Google chưa được bật cho dự án này, hoặc đơn xin quyền chưa được duyệt.', { chuaBat });
+    }
     throw Object.assign(new Fail('Google báo lỗi: ' + m), { unsure: r.status >= 500 && method !== 'GET', sai: r.status === 400 });
   }
   async function pages(token, url, key, max = 10) {
@@ -49,8 +52,8 @@ export function googleMaps() {
       data: { reviewLink: l.metadata?.newReviewUri || '', mapsLink: l.metadata?.mapsUri || '' }
     };
   }
-  // Đánh giá, bài đăng, ảnh nằm ở một API riêng (Google My Business API). API đó chưa mở thì vẫn lấy phần còn lại và ghi chú cho người dùng.
-  const CHUA_MO = 'Google chưa mở phần đánh giá và bài đăng cho phần mềm. Thông tin hồ sơ và số liệu vẫn cập nhật được.', neuMo = p => p.catch(e => { if (!e.chuaBat) throw e; return null; });
+  // Đánh giá, và bài đăng cùng ảnh, nằm ở hai API riêng. API nào chưa mở thì vẫn lấy phần còn lại và ghi chú cho người dùng.
+  const ghiChu = L => L.length ? `Google chưa mở phần ${L.join(' và phần ')} cho phần mềm. Các phần khác vẫn cập nhật được.` : null, neuMo = p => p.catch(e => { if (!e.chuaBat) throw e; return null; });
   const loc = c => 'locations/' + c.external_id.split('/locations/')[1];
 
   return {
@@ -94,7 +97,7 @@ export function googleMaps() {
         const [l, media, posts] = await Promise.all([call(token, `${host.info}${loc(channel)}?readMask=${READ}`), neuMo(call(token, base + '/media?pageSize=1')), neuMo(call(token, base + '/localPosts?pageSize=100'))]);
         const p = profile(l);
         Object.assign(out, { name: p.name, info: p.info, data: { ...p.data, ...(media && { photos: media.totalMediaItemCount ?? 0 }), ...(posts && { posts: (posts.localPosts || []).filter(x => x.state !== 'REJECTED').map(x => x.createTime) }) } });
-        st = { fullAt: st.fullAt, since: channel.synced_at, step: 'metrics' };
+        st = { fullAt: st.fullAt, since: channel.synced_at, step: 'metrics', dong: media && posts ? [] : ['bài đăng, ảnh'] };
         if (first) return { ...out, state: st, more: true };
       }
       if (st.step === 'metrics') {
@@ -113,17 +116,18 @@ export function googleMaps() {
       // Google trả đánh giá theo thứ tự cập nhật mới nhất trước.
       out.interactions = [];
       for (let i = 0; i < 4; i++) {
-        const j = await neuMo(call(token, base + '/reviews?pageSize=50' + (st.page ? '&pageToken=' + encodeURIComponent(st.page) : ''))); if (!j) return { ...out, note: CHUA_MO, state: {}, more: false };
+        const j = await neuMo(call(token, `${host.rev}${loc(channel)}/reviews?pageSize=50` + (st.page ? '&pageToken=' + encodeURIComponent(st.page) : ''))); if (!j) return { ...out, note: ghiChu([...(st.dong || []), 'đánh giá']), state: {}, more: false };
         const L = j.reviews || [];
-        out.interactions.push(...L.map(r => ({ external_id: r.reviewId, kind: 'review', author: r.reviewer?.displayName || 'Khách ẩn danh', rating: STAR[r.starRating] || null, body: r.comment || '', created_at: new Date(r.createTime).toISOString(), reply: r.reviewReply?.comment || '', replied_at: r.reviewReply?.updateTime ? new Date(r.reviewReply.updateTime).toISOString() : null })));
+        // Câu trả lời bị Google từ chối thì khách không thấy, nên coi như chưa trả lời.
+        out.interactions.push(...L.map(r => ({ r, tl: r.reviewReply?.reviewReplyState === 'REJECTED' ? null : r.reviewReply })).map(({ r, tl }) => ({ external_id: r.reviewId || r.name.split('/').pop(), kind: 'review', author: r.reviewer?.displayName || 'Khách ẩn danh', rating: r.starRating || null, body: r.comment || '', created_at: new Date(r.createTime).toISOString(), reply: tl?.comment || '', replied_at: tl?.updateTime ? new Date(tl.updateTime).toISOString() : null })));
         st.page = j.nextPageToken;
         const old = !st.full && L.length && Date.parse(L.at(-1).updateTime || L.at(-1).createTime) < Date.parse(st.since) - 2 * 864e5;
-        if (!st.page || old) return { ...out, removeUnseenSince: st.full && !st.page ? st.full : null, state: { fullAt: st.full || st.fullAt }, more: false };
+        if (!st.page || old) return { ...out, removeUnseenSince: st.full && !st.page ? st.full : null, note: ghiChu(st.dong || []), state: { fullAt: st.full || st.fullAt }, more: false };
       }
       return { ...out, state: st, more: true };
     },
 
-    async reply({ channel, token, interaction, text }) { await call(token, `${host.v4}${channel.external_id}/reviews/${encodeURIComponent(interaction.external_id)}/reply`, 'PUT', { comment: text }); },
+    async reply({ channel, token, interaction, text }) { await call(token, `${host.rev}${loc(channel)}/reviews/${encodeURIComponent(interaction.external_id)}/reply`, 'PATCH', { comment: text }); },
 
     async publish({ channel, token, content: c, mediaUrl, info }) {
       const o = c.options, kind = o.kind || 'Tin cập nhật', b = { languageCode: 'vi', summary: c.body, topicType: 'STANDARD' };
