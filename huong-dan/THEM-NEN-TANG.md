@@ -1,0 +1,23 @@
+# Thêm một nền tảng mới
+
+Không cần sửa cấu trúc dữ liệu hay các trang chung. Có bốn việc:
+
+1. Tạo `src/nen-tang/<ten>.js`, trả về một đối tượng theo hợp đồng dưới đây, rồi thêm một dòng vào `src/nen-tang/index.js`.
+2. Tạo `src/giao-dien/nen-tang/<ten>.js` (menu và màn hình riêng, theo mẫu `google-maps.js`), rồi thêm một dòng vào `src/giao-dien/nen-tang/index.js`.
+3. Nếu nền tảng không dùng tài khoản Google: thêm phần đăng nhập cạnh `src/loi/google.js`, rồi chọn theo `provider` trong hàm `phien` và lệnh `connect` của `src/loi/may.js`. Nền tảng đó phải cho trang web gọi thẳng (CORS). Thêm địa chỉ API vào Content-Security-Policy trong `tinh/index.html`.
+4. Thêm phần thử vào `test/`.
+
+## Hợp đồng của phần nối
+
+| Mục | Ý nghĩa |
+|---|---|
+| `id`, `name`, `provider`, `scopes`, `xinThem` | Mã, tên hiển thị, nhà cung cấp đăng nhập, quyền bắt buộc, quyền xin thêm |
+| `contentTypes` | Loại nội dung hỗ trợ: `post`, `product`, `service` |
+| `manualReason(content)` | Câu giải thích nếu phải đăng tay, hoặc `null` |
+| `validate(content, info)` | Ném `Fail` nếu nội dung chưa hợp lệ |
+| `listChannels(token)` | Danh sách `{externalId, name, note}` để người dùng chọn |
+| `sync({channel, token, state, now})` | Làm một phần việc đồng bộ. Trả `{name, info, data, interactions, metrics, removeUnseenSince, state, more}` |
+| `reply`, `publish`, `unpublish` | Trả lời, đăng bài, gỡ bài. Lỗi mà bài có thể đã lên thì gắn `unsure: true`, phiên hỏng thì `hetPhien: true`, nền tảng chắc chắn từ chối thì `sai: true` |
+| `editable`, `updateInfo` | Các mục thông tin sửa được từ phần mềm |
+
+Dữ liệu riêng của nền tảng để trong `data` của kênh và `options` của nội dung.

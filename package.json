@@ -1,0 +1,1 @@
+{"name":"ghim-viet","private":true,"type":"module","scripts":{"dong-goi":"node dong-goi.mjs","test":"node dong-goi.mjs && node test/chay-thu.mjs"},"devDependencies":{"esbuild":"^0.28.2"}}

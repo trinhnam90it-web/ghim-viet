@@ -1,0 +1,128 @@
+// Màn hình riêng của Google Maps: Hiệu quả, Điểm SEO, Đối thủ, Mã QR.
+import qrcode from '../qrcode.cjs';
+import { $, esc, nf, day, iso, opts, field, empty, hero, sec, api, S, B, channelOf, toast, dlg, closeDlg, ask, copy, busy, save, shrink, go, render, openBiz } from '../core.js';
+import { needBiz, filterReviews, syncChannel, resetOverview } from '../pages-chung.js';
+
+const ID = 'google-maps', ch = () => channelOf(ID);
+const METRICS = [['directions', 'Tìm đường', 'lượt tìm đường'], ['calls', 'Cuộc gọi', 'cuộc gọi'], ['web', 'Nhấp vào web', 'lượt nhấp vào web'], ['bookings', 'Đặt hẹn', 'lượt đặt hẹn'], ['views', 'Lượt xem hồ sơ', 'lượt xem hồ sơ']];
+const now = new Date(), F = { k: 0, y: now.getFullYear(), m: now.getMonth() };
+let Q = { text: 'Quét mã để chia sẻ trải nghiệm của bạn', color: '#22101b', logo: null, fmt: 'pdf' };
+
+const revs = () => B.interactions.filter(r => r.channel_id === ch()?.id);
+const avg = a => a.length ? a.reduce((s, r) => s + r.rating, 0) / a.length : 0;
+const met = (y, m, k) => B.metrics.find(x => x.channel_id === ch()?.id && x.metric === METRICS[k][0] && x.month === `${y}-${String(m + 1).padStart(2, '0')}`)?.value ?? 0;
+const sum = (k, y = F.y, m = F.m) => m < 0 ? Array.from({ length: 12 }, (_, i) => met(y, i, k)).reduce((a, b) => a + b, 0) : met(y, m, k);
+const last = (d = 30) => Date.now() - d * 864e5;
+const recent = () => revs().filter(r => r.date > last());
+/** Bài đã đăng trong 30 ngày: theo Google, cộng các bài phần mềm vừa đăng sau lần cập nhật gần nhất. */
+const posts30 = () => { const c = ch(), own = B.contents.filter(x => x.type === 'post').flatMap(x => x.publications).filter(p => p.channel_id === c?.id && p.status === 'published' && (!c.connected || p.published_at > (c.synced_at || ''))).map(p => +new Date(p.published_at)); return [...(c?.connected ? (c.data.posts || []).map(x => +new Date(x)) : []), ...own].filter(t => t > last()).length; };
+
+/* Điểm luôn tính từ dữ liệu hiện tại của hồ sơ */
+function audit() {
+  const c = B.info, R = revs(), items = B.contents.filter(x => x.type !== 'post' && x.publications.some(p => p.status === 'published')).length, last30 = posts30(), photos = ch()?.data.photos || 0;
+  const w = R.filter(r => !r.reply).length, rr = R.length ? 1 - w / R.length : 0, a = avg(R), n30 = recent().length;
+  const T = (g, name, max, k, nowT, todo, act) => ({ g, name, max, got: Math.round(max * Math.min(1, Math.max(0, k))), now: nowT, todo, act });
+  return [
+    T('Thông tin', 'Tên và danh mục chính', 8, +!!(B.name && c.cat), c.cat || 'Chưa có', 'Chọn danh mục chính', 'editbiz'), T('Thông tin', 'Danh mục phụ', 6, +!!c.cats2.length, c.cats2.join(', ') || 'Chưa có', 'Thêm danh mục phụ', 'editbiz'),
+    T('Thông tin', 'Địa chỉ và số điện thoại', 8, (!!c.addr + !!c.phone) / 2, c.addr && c.phone ? 'Đủ' : 'Còn thiếu', 'Điền địa chỉ và số điện thoại', 'editbiz'), T('Thông tin', 'Giờ mở cửa', 6, +!!c.hours, c.hours || 'Chưa có', 'Điền giờ mở cửa', 'editbiz'),
+    T('Thông tin', 'Giờ ngày lễ', 5, +!!c.holiday, c.holiday ? 'Đã đặt' : 'Chưa đặt', 'Đặt giờ mở cửa ngày lễ', 'editbiz'), T('Thông tin', 'Mô tả từ 250 ký tự', 8, c.desc.length / 250, c.desc.length + ' ký tự', 'Viết mô tả đủ 250 ký tự', 'editbiz'),
+    T('Thông tin', 'Website dùng HTTPS', 7, +c.web.startsWith('https://'), c.web || 'Chưa có', 'Thêm website dùng HTTPS', 'editbiz'),
+    T('Nội dung', 'Có từ 50 ảnh', 8, photos / 50, photos + ' ảnh', 'Thêm ảnh trên Google Maps cho đủ 50', 'maps'), T('Nội dung', 'Hai bài đăng trong 30 ngày', 10, last30 / 2, last30 + ' bài', 'Đăng thêm bài mới', 'new'), T('Nội dung', 'Năm sản phẩm, dịch vụ', 8, items / 5, items + ' mục', 'Thêm sản phẩm hoặc dịch vụ', 'newitem'),
+    T('Đánh giá', 'Điểm trung bình từ 4,5', 8, a >= 4.5 ? 1 : a / 5 * .8, R.length ? nf(a, 1) : 'Chưa có', 'Nâng điểm trung bình lên 4,5', 'gmreviews'), T('Đánh giá', 'Năm đánh giá mới trong 30 ngày', 8, n30 / 5, n30 + ' đánh giá', 'Mời khách viết đánh giá bằng mã QR', 'qr'),
+    T('Đánh giá', 'Trả lời từ 95% đánh giá', 10, rr >= .95 && w < 4 ? 1 : rr * .7, R.length ? `Còn ${w} chưa trả lời` : 'Chưa có', 'Trả lời các đánh giá đang chờ', 'gmreviews')];
+}
+const total = () => audit().reduce((s, t) => s + t.got, 0);
+const period = () => F.m < 0 ? `Năm ${F.y}` : `Tháng ${F.m + 1}/${F.y}`;
+
+const V = {
+  'maps-hieu-qua'() {
+    const k = F.k, v = sum(k), py = F.m === 0 ? F.y - 1 : F.y, pm = F.m === 0 ? 11 : F.m - 1, cur = F.y === now.getFullYear() && (F.m < 0 || F.m === now.getMonth()), prev = cur ? 0 : F.m < 0 ? sum(k, F.y - 1) : met(py, pm, k), pc = prev ? Math.round((v / prev - 1) * 100) : null;
+    const vals = Array.from({ length: 12 }, (_, i) => met(F.y, i, k)), mx = Math.max(...vals, 1), has = B.metrics.length, lastDay = B.metrics.map(m => m.last).sort().at(-1), R = revs().filter(r => r.date.getFullYear() === F.y && (F.m < 0 || r.date.getMonth() === F.m)), c = ch();
+    const fig = (n, t, s, a) => `<button data-a="${a}"><span class="m">${t}</span><strong>${n}</strong><span class="m">${s}</span></button>`, T = audit().filter(t => t.got < t.max).sort((a, b) => (b.max - b.got) - (a.max - a.got)).slice(0, 4);
+    return hero('Google Maps, Hiệu quả', `<h1>${has ? `${period()} có ${nf(v)} ${METRICS[k][2]}` : 'Hồ sơ chưa có số liệu'}</h1><p class="m">${!has ? (c?.connected ? 'Phần mềm đang lấy số liệu từ Google.' : 'Số liệu xuất hiện sau khi kết nối tài khoản Google.') : (pc === null ? '' : `${pc === 0 ? 'Bằng' : pc > 0 ? `Tăng ${pc}% so với` : `Giảm ${-pc}% so với`} ${F.m < 0 ? 'năm' : 'tháng'} trước. `) + (cur && lastDay ? `Số liệu mới có tới ngày ${lastDay.split('-').reverse().join('/')}.` : '')}</p>
+<div class="chips" role="group" aria-label="Chỉ số">${METRICS.map((m, i) => `<button data-a="metric" data-v="${i}" aria-pressed="${i === k}">${m[1]}</button>`).join('')}</div>
+<div class="bars" role="group" aria-label="${METRICS[k][1]} theo tháng">${vals.map((x, i) => `<button data-a="month" data-v="${i}" aria-pressed="${i === F.m}" aria-label="Tháng ${i + 1}: ${nf(x)}">${x > 999 ? nf(x / 1000, 1) + 'k' : x}<i style="height:${x / mx * 78}%"></i>T${i + 1}</button>`).join('')}</div>
+<div class="row"><select data-c="gmo" aria-label="Tháng" style="width:auto">${opts([[-1, 'Cả năm'], ...Array.from({ length: 12 }, (_, i) => [i, 'Tháng ' + (i + 1)])], F.m)}</select><select data-c="gyr" aria-label="Năm" style="width:auto">${opts([now.getFullYear(), now.getFullYear() - 1], F.y)}</select>${c?.connected ? '<button data-a="gmsync">Cập nhật</button>' : ''}<button data-a="report">Báo cáo tháng</button></div>${c?.sync_error ? `<p>${esc(c.sync_error)}</p>` : ''}`)
+      + sec(`<div class="figs">${fig(nf(R.length), 'Đánh giá mới', `Tổng ${nf(revs().length)}`, 'gmreviews')}${fig(nf(R.filter(r => r.rating === 5).length), 'Đánh giá 5 sao', `Tổng ${nf(revs().filter(r => r.rating === 5).length)}`, 'gmreviews')}${fig(nf(R.filter(r => r.rating <= 2).length), 'Đánh giá 1, 2 sao', `Tổng ${nf(revs().filter(r => r.rating <= 2).length)}`, 'gmlow')}${fig(nf(c?.data.photos), 'Ảnh', 'Trên hồ sơ', 'maps')}${fig(posts30(), 'Bài đăng', 'Trong 30 ngày', 'contents')}${fig(total(), 'Điểm SEO', 'Trên 100', 'score')}</div>`)
+      + sec(`<h2>Nên làm trước</h2><div class="list">${T.map(t => `<div class="line"><div><h3>${t.todo}</h3><p class="m">Thêm được ${t.max - t.got} điểm SEO</p></div><button data-a="${t.act}">Làm</button></div>`).join('') || empty('Hồ sơ này đã đủ các mục chính.')}</div>`, true);
+  },
+  'maps-diem-seo'() {
+    const A = audit(), t = total(), todo = A.filter(x => x.got < x.max).sort((a, b) => (b.max - b.got) - (a.max - a.got)), h = B.scores.filter(s => s.channel_id === ch()?.id).slice(0, 6);
+    return hero('Google Maps, Điểm SEO', `<div class="two"><div class="row" style="align-items:flex-end"><div class="big">${t}</div><p style="padding-bottom:12px">trên 100 điểm</p></div><div style="display:grid;gap:14px;align-content:center"><p>${todo.length ? `Làm xong ${todo.length} việc bên dưới sẽ thêm được ${100 - t} điểm.` : 'Hồ sơ đã đạt đủ điểm.'}</p><div class="meter"><i style="width:${t}%"></i></div><p class="m">${h.length ? 'Các lần chấm: ' + h.map(x => `${x.total} (${day(x.day + 'T00:00')})`).join(', ') + '.' : 'Bấm Lưu điểm để theo dõi tiến bộ theo thời gian.'}</p><div class="row"><button class="go" data-a="rescore">Lưu điểm hôm nay</button><button data-a="editbiz">Bổ sung thông tin</button></div></div></div><p class="m">Đây là điểm nội bộ của phần mềm để biết hồ sơ còn thiếu gì, không phải điểm của Google.</p>`)
+      + sec(`<h2>Việc cần làm</h2><div class="list">${todo.map(x => `<div class="line"><div><h3>${x.todo}</h3><p class="m">Hiện tại: ${esc(x.now)}</p></div><div class="row"><span class="tag hot">+${x.max - x.got} điểm</span><button data-a="${x.act}">Làm ngay</button></div></div>`).join('') || empty('Không còn việc nào.')}</div>`)
+      + sec(['Thông tin', 'Nội dung', 'Đánh giá'].map(g => { const L = A.filter(x => x.g === g); return `<div><div class="row sp"><h2>${g}</h2><strong>${L.reduce((s, x) => s + x.got, 0)}/${L.reduce((s, x) => s + x.max, 0)}</strong></div><div class="list">${L.map(x => `<div class="line" style="grid-template-columns:minmax(0,1fr) auto"><div>${x.name}<p class="m" style="overflow-wrap:anywhere">${esc(x.now)}</p></div><strong style="color:var(--${x.got < x.max ? 'hot' : 'ok'})">${x.got}/${x.max}</strong></div>`).join('')}</div></div>`; }).join(''), true, true);
+  },
+  'maps-doi-thu'() {
+    const R = revs(), L = B.competitors.filter(c => c.platform === ID).map(c => ({ id: c.id, ...c.data })), me = { name: B.name, star: avg(R), n: R.length, fresh: recent().length, photos: ch()?.data.photos || 0, posts: posts30(), me: 1 };
+    const all = [me, ...L].sort((a, b) => b.n - a.n), pos = all.indexOf(me) + 1, next = all[pos - 2], gain = next ? me.fresh - next.fresh : 0, cell = (l, v) => `<td data-l="${l}">${v}</td>`;
+    return hero('Google Maps, Đối thủ', `<h1>${!L.length ? 'Thêm đối thủ để bắt đầu so sánh' : pos === 1 ? 'Bạn đang có nhiều đánh giá nhất trong nhóm' : next.n === me.n ? `Bạn đang bằng ${esc(next.name)}` : `Còn ${nf(next.n - me.n)} đánh giá nữa là bằng ${esc(next.name)}`}</h1><p class="m">${next && next.n > me.n ? (gain > 0 ? `Nếu giữ tốc độ hiện nay, bạn đuổi kịp sau khoảng ${nf(Math.ceil((next.n - me.n) / gain))} tháng.` : `Họ có thêm ${next.fresh} đánh giá trong 30 ngày qua, bạn có ${me.fresh}. Cần xin đánh giá đều hơn để không bị bỏ xa.`) : ''}</p>
+<div class="dist">${all.map(x => `<div style="grid-template-columns:minmax(96px,220px) 1fr 52px"><span${x.me ? ' style="font-weight:700"' : ''}>${esc(x.name)}</span><i style="--w:${x.n / Math.max(all[0].n, 1) * 100}%"></i><span>${nf(x.n)}</span></div>`).join('')}</div><div class="row"><button class="go" data-a="addrival">Thêm đối thủ</button><button data-a="qr">Xin thêm đánh giá</button></div>`)
+      + sec(`<h2>So sánh hồ sơ</h2><table class="stack"><thead><tr><th>Hồ sơ</th><th>Điểm</th><th>Đánh giá mới 30 ngày</th><th>Ảnh</th><th>Bài đăng 30 ngày</th><th>Cách bạn</th><th><span class="sr">Xóa</span></th></tr></thead><tbody>${all.map(x => `<tr${x.me ? ' class="me"' : ''}><td>${esc(x.name)}</td>${cell('Điểm', x.n ? nf(x.star, 1) : '–')}${cell('Mới 30 ngày', nf(x.fresh))}${cell('Ảnh', nf(x.photos))}${cell('Bài đăng', nf(x.posts))}${cell('Cách bạn', x.me ? '–' : nf(x.km, 1) + ' km')}<td data-l="">${x.me ? '' : `<button class="txt" data-a="delrival" data-v="${x.id}" aria-label="Bỏ ${esc(x.name)}">Bỏ</button>`}</td></tr>`).join('')}</tbody></table><p class="m">Google không cho lấy số liệu của đối thủ, nên bạn xem trên Google Maps rồi nhập vào đây.</p>`);
+  },
+  'maps-ma-qr'() {
+    return hero('Google Maps, Mã QR', `<div class="two" style="align-items:center"><div style="display:grid;gap:14px"><h1>Khách quét mã là mở ngay ô viết đánh giá</h1><p class="m">Đặt ở quầy, trên hóa đơn hoặc danh thiếp.</p></div><div class="qr"><p id="qt">${esc(Q.text)}</p><canvas id="qc" width="540" height="540" role="img" aria-label="Mã QR"></canvas><strong>${esc(B.name)}</strong></div></div>`)
+      + sec(`<div class="form"><label>Lời mời<input id="qtext" data-i="qtext" maxlength="70" value="${esc(Q.text)}"></label><label>Link viết đánh giá<input id="qlink" data-i="qlink" type="url" inputmode="url" placeholder="https://g.page/r/.../review" value="${esc(ch()?.data.reviewLink)}"></label><p class="m" id="qn" style="margin-top:-10px"></p><button data-a="savelink" style="justify-self:start">Lưu link</button></div>
+<div class="form"><div><h3>Màu mã</h3><div class="sw" style="margin-top:8px">${[['#22101b', 'Đen'], ['#4d1239', 'Mận'], ['#a82a12', 'Đỏ gạch'], ['#0f4c81', 'Xanh dương'], ['#14573a', 'Xanh lá']].map(([h, n]) => `<button data-a="qcol" data-v="${h}" aria-label="${n}" aria-pressed="${h === Q.color}" style="background:${h}"></button>`).join('')}</div></div><label>Logo ở giữa<input id="qlogo" type="file" accept="image/*" data-f="qlogo"></label>${Q.logo ? '<button class="txt" data-a="nologo" style="justify-self:start">Bỏ logo</button>' : ''}<label>Dạng tệp<select data-c="qfmt">${opts([['pdf', 'Poster A4 (PDF)'], ['poster', 'Poster A4 (PNG)'], ['png', 'Chỉ mã QR (PNG)']], Q.fmt)}</select></label><div class="row"><button class="go" data-a="qsave">Tải mã QR</button><a class="btn" id="qopen" target="_blank" rel="noopener">Mở thử link</a></div></div>`, false, true);
+  }
+};
+for (const k of Object.keys(V)) { const f = V[k]; V[k] = () => B ? f() : needBiz('Google Maps'); }
+
+/* Mã QR và poster */
+const typed = () => ($('#qlink')?.value ?? ch()?.data.reviewLink ?? '').trim(), good = t => /^https:\/\/\S+\.\S+/.test(t);
+const link = () => good(typed()) ? typed() : 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(B.name + ' ' + B.info.addr);
+function drawQR(cv) {
+  const q = qrcode(0, 'H'); q.addData(link()); q.make();
+  const n = q.getModuleCount(), g = cv.getContext('2d'), s = Math.floor(cv.width / (n + 8)), o = Math.floor((cv.width - s * n) / 2);
+  g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.fillStyle = Q.color;
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) g.fillRect(o + c * s, o + r * s, s, s);
+  if (Q.logo) { const z = s * n * .2, x = (cv.width - z) / 2, k = Math.min(z / Q.logo.width, z / Q.logo.height) * .9, w = Q.logo.width * k, h = Q.logo.height * k; g.fillStyle = '#fff'; g.fillRect(x, x, z, z); g.drawImage(Q.logo, (cv.width - w) / 2, (cv.width - h) / 2, w, h); }
+}
+function after() {
+  if (!$('#qc')) return; drawQR($('#qc')); $('#qt').textContent = Q.text; $('#qopen').href = link();
+  $('#qn').textContent = !typed() ? 'Đang trỏ tới trang tìm kiếm. Dán link lấy trong Google Maps, mục Yêu cầu đánh giá, để khách mở thẳng ô viết đánh giá.' : good(typed()) ? 'Mã đang trỏ tới link này. Quét thử trước khi in.' : 'Link phải bắt đầu bằng https://';
+}
+const wrapText = (g, t, w) => { const L = ['']; for (const x of t.split(' ')) { const s = (L[L.length - 1] + ' ' + x).trim(); if (g.measureText(s).width > w && L[L.length - 1]) L.push(x); else L[L.length - 1] = s; } return L; };
+function poster() {
+  const cv = document.createElement('canvas'); cv.width = 1654; cv.height = 2339; const g = cv.getContext('2d'), ff = '"Be Vietnam Pro",sans-serif';
+  g.fillStyle = Q.color; g.fillRect(0, 0, 1654, 2339); g.fillStyle = '#fff'; g.beginPath(); g.roundRect(227, 760, 1200, 1200, 60); g.fill(); g.textAlign = 'center';
+  g.font = `700 104px ${ff}`; const L = wrapText(g, Q.text, 1340); L.forEach((t, i) => g.fillText(t, 827, 430 - (L.length - 1) * 65 + i * 130));
+  const q = document.createElement('canvas'); q.width = q.height = 1100; drawQR(q); g.drawImage(q, 277, 810);
+  g.fillStyle = '#fff'; g.font = `600 62px ${ff}`; wrapText(g, B.name, 1400).forEach((t, i) => g.fillText(t, 827, 2110 + i * 76)); return cv;
+}
+const blobOf = (cv, t) => new Promise(r => cv.toBlob(r, t, .92));
+async function pdf(cv) {
+  const j = new Uint8Array(await (await blobOf(cv, 'image/jpeg')).arrayBuffer()), e = new TextEncoder(), parts = [], off = []; let n = 0;
+  const add = x => { const b = typeof x === 'string' ? e.encode(x) : x; parts.push(b); n += b.length; }, obj = (i, x) => { off[i] = n; add(`${i} 0 obj\n${x}`); }, cs = 'q 595 0 0 842 0 0 cm /I Do Q';
+  add('%PDF-1.4\n'); obj(1, '<</Type/Catalog/Pages 2 0 R>>\nendobj\n'); obj(2, '<</Type/Pages/Kids[3 0 R]/Count 1>>\nendobj\n'); obj(3, '<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</XObject<</I 5 0 R>>>>/Contents 4 0 R>>\nendobj\n'); obj(4, `<</Length ${cs.length}>>stream\n${cs}\nendstream\nendobj\n`);
+  obj(5, `<</Type/XObject/Subtype/Image/Width ${cv.width}/Height ${cv.height}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${j.length}>>stream\n`); add(j); add('\nendstream\nendobj\n');
+  const x = n; add('xref\n0 6\n0000000000 65535 f \n' + [1, 2, 3, 4, 5].map(i => String(off[i]).padStart(10, '0') + ' 00000 n \n').join('') + `trailer<</Size 6/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`);
+  return new Blob(parts, { type: 'application/pdf' });
+}
+
+function reportText() {
+  const m = F.m < 0 ? now.getMonth() : F.m, R = revs().filter(r => r.date.getFullYear() === F.y && r.date.getMonth() === m), py = m ? F.y : F.y - 1, pm = m ? m - 1 : 11;
+  return `Báo cáo Google Maps tháng ${m + 1}/${F.y}\n${B.name}\n\n` + METRICS.map((t, i) => { const p = met(py, pm, i); return `${t[1]}: ${nf(met(F.y, m, i))}${p ? ` (tháng trước ${nf(p)})` : ''}`; }).join('\n') + `\nĐánh giá mới: ${R.length}${R.length ? `, trung bình ${nf(avg(R), 1)} sao` : ''}\nĐã trả lời: ${R.filter(r => r.reply).length}/${R.length}\nĐiểm SEO hiện tại: ${total()}/100`;
+}
+const re = async () => { await openBiz(B.id); render(); };
+export const googleMaps = {
+  id: ID, name: 'Google Maps', icon: 'pin', views: V, after,
+  pages: [{ id: 'maps-hieu-qua', title: 'Hiệu quả', icon: 'bars' }, { id: 'maps-diem-seo', title: 'Điểm SEO', icon: 'score' }, { id: 'maps-doi-thu', title: 'Đối thủ', icon: 'vs' }, { id: 'maps-ma-qr', title: 'Mã QR', icon: 'qr' }],
+  actions: {
+    metric(v) { F.k = +v; render(); }, month(v) { F.m = F.m === +v ? -1 : +v; render(); }, score() { go('maps-diem-seo'); }, qr() { go('maps-ma-qr'); },
+    gmreviews() { filterReviews({ ch: ch()?.id || '', st: revs().some(r => !r.reply) ? 'cho' : '' }); go('tuong-tac'); }, gmlow() { filterReviews({ ch: ch()?.id || '', star: '1' }); go('tuong-tac'); },
+    maps() { window.open(ch()?.data.mapsLink || 'https://business.google.com/', '_blank', 'noopener'); },
+    gmsync: (_, b) => busy(b, 'Đang cập nhật…', async () => { await syncChannel(ch().id); resetOverview(); await re(); toast('Đã cập nhật.'); }),
+    report() { dlg(`<h2>Báo cáo tháng</h2><div class="rep">${esc(reportText())}</div><div class="row foot"><button class="go" data-a="copyrep">Sao chép</button><button data-a="csv">Tải bảng cả năm (CSV)</button><button data-a="close">Đóng</button></div>`); }, copyrep() { copy(reportText()); },
+    csv() { const rows = [['Tháng', ...METRICS.map(m => m[1]), 'Đánh giá mới'], ...Array.from({ length: 12 }, (_, i) => [`${i + 1}/${F.y}`, ...METRICS.map((_, k) => met(F.y, i, k)), revs().filter(r => r.date.getFullYear() === F.y && r.date.getMonth() === i).length])]; save(new Blob(['\ufeff' + rows.map(r => r.join(',')).join('\n')], { type: 'text/csv' }), `bao-cao-${F.y}.csv`); },
+    rescore: (_, b) => busy(b, 'Đang lưu…', async () => { await api(`channels/${ch().id}/score`, 'POST', { total: total() }); await re(); toast('Đã lưu điểm.'); }),
+    addrival() { dlg(`<h2>Thêm đối thủ</h2><form class="form" data-form="rival">${field('vname', 'Tên trên Google Maps', '', 'required maxlength="120"')}<div class="pair">${field('vstar', 'Điểm trung bình', '4.5', 'type="number" step="0.1" min="1" max="5" required')}${field('vn', 'Số đánh giá', '', 'type="number" min="0" required')}</div><div class="pair">${field('vfresh', 'Đánh giá mới 30 ngày', '0', 'type="number" min="0"')}${field('vphotos', 'Số ảnh', '0', 'type="number" min="0"')}${field('vposts', 'Bài đăng 30 ngày', '0', 'type="number" min="0"')}${field('vkm', 'Cách bạn (km)', '1', 'type="number" step="0.1" min="0"')}</div><div class="row foot"><button class="go">Thêm</button><button type="button" data-a="close">Hủy</button></div></form>`); },
+    async delrival(v, b) { if (await ask('Bỏ đối thủ này?', 'Số liệu đã nhập của họ sẽ mất.', 'Bỏ')) await busy(b, 'Đang bỏ…', async () => { await api('competitors/' + v, 'DELETE'); await re(); }); },
+    qcol(v) { Q.color = v; render(); }, nologo() { Q.logo = null; render(); },
+    savelink: (_, b) => busy(b, 'Đang lưu…', async () => { await api(`channels/${ch().id}/data`, 'PUT', { reviewLink: typed() }); ch().data.reviewLink = typed(); toast('Đã lưu link.'); }),
+    qsave: (_, b) => busy(b, 'Đang tạo…', async () => { await document.fonts?.load('700 104px "Be Vietnam Pro"', Q.text).catch(() => {}); let cv; if (Q.fmt === 'png') { cv = document.createElement('canvas'); cv.width = cv.height = 1200; drawQR(cv); } else cv = poster(); await save(Q.fmt === 'pdf' ? await pdf(cv) : await blobOf(cv, 'image/png'), 'ma-qr.' + (Q.fmt === 'pdf' ? 'pdf' : 'png')); })
+  },
+  changes: { gmo(v) { F.m = +v; }, gyr(v) { F.y = +v; }, qfmt(v) { Q.fmt = v; } },
+  inputs: { qtext(v) { Q.text = v; after(); }, qlink() { after(); } },
+  files: { async qlogo(f) { Q.logo = await shrink(f, 600); } },
+  forms: { rival: (g, b) => busy(b, 'Đang thêm…', async () => { await api(`businesses/${B.id}/competitors`, 'POST', { platform: ID, name: g('vname'), ...Object.fromEntries(['star', 'n', 'fresh', 'photos', 'posts', 'km'].map(k => [k, g('v' + k)])) }); closeDlg(); await re(); toast('Đã thêm đối thủ.'); }) }
+};

@@ -1,0 +1,151 @@
+// Các trang dùng chung cho mọi nền tảng: Tổng quan, Nội dung, Tương tác.
+import { $, $$, esc, nf, at, day, iso, money, stars, opts, empty, hero, sec, api, S, B, platform, toast, dlg, closeDlg, ask, copy, busy, shrink, go, render, refresh, openBiz } from './core.js';
+import { UI } from './nen-tang/index.js';
+
+const F = { st: 'cho', star: '', ch: '', q: '', show: 10, open: '', tab: 'post' };
+export const filterReviews = o => Object.assign(F, { st: '', star: '', ch: '', q: '', show: 10, open: '' }, o);
+const TYPE = { post: 'Bài đăng', product: 'Sản phẩm', service: 'Dịch vụ' };
+const ST = { draft: ['Bản nháp', ''], publishing: ['Đang đăng', 'hot'], published: ['Đã đăng', 'ok'], failed: ['Chưa đăng được', 'hot'], manual: ['Cần đăng tay', 'hot'] };
+let O = null, D = null;
+
+export const template = r => {
+  const n = r.author.split(' ').at(-1), i = [...r.id].reduce((a, c) => a + c.charCodeAt(0), 0), p = a => a[i % a.length], sign = S.workspace.signature ? '\n' + S.workspace.signature : '', who = /khách/i.test(r.author) ? 'bạn' : 'bạn ' + n;
+  if ((r.rating ?? 5) >= 4) return p([`Cảm ơn ${who} đã dành thời gian chia sẻ. Rất vui vì bạn hài lòng, hẹn gặp lại bạn!`, `Cảm ơn ${who} đã tin tưởng ${B.name}. Đánh giá của bạn là động lực để chúng tôi làm tốt hơn mỗi ngày.`, `${B.name} cảm ơn ${who} nhiều. Khi cần gì thêm, bạn cứ nhắn chúng tôi nhé!`]) + sign;
+  const tel = B.info.phone ? ` Bạn gọi giúp số ${B.info.phone} để chúng tôi hỏi rõ và xử lý nhé.` : ' Bạn liên hệ lại giúp để chúng tôi hỏi rõ và xử lý nhé.';
+  return (r.rating === 3 ? `Cảm ơn ${who} đã góp ý. Chúng tôi xin ghi nhận và sẽ sửa điểm bạn chưa hài lòng.` : `Chúng tôi xin lỗi vì trải nghiệm chưa tốt của ${who}.`) + tel + sign;
+};
+const waiting = () => B.interactions.filter(r => !r.reply);
+const nameOf = c => platform(c.platform)?.name || c.platform;
+export const needBiz = title => hero(title, `<h1>Chưa có doanh nghiệp nào</h1><p class="m">Kết nối tài khoản để lấy hồ sơ thật, hoặc thêm dữ liệu mẫu để xem thử.</p><div class="row"><button class="go" data-a="go" data-v="ket-noi">Kết nối nền tảng</button><button data-a="addbiz">Thêm bằng tay</button><button data-a="sample">Dùng dữ liệu mẫu</button></div>`);
+
+export const pages = {
+  'tong-quan'() {
+    if (!S.businesses.length) return needBiz('Tổng quan');
+    if (!O) { loadOverview(); return hero('Tổng quan', '<h1>Đang tải…</h1>'); }
+    const w = O.channels.reduce((s, c) => s + c.waiting, 0), bad = O.todo.filter(t => t.status !== 'draft'), sch = O.todo.filter(t => t.status === 'draft'), err = O.channels.filter(c => c.sync_error);
+    const cnt = O.channels.reduce((s, c) => s + c.count, 0), real = O.businesses.filter(b => !b.is_sample).length;
+    return hero('Tổng quan', `<h1>${w ? `${nf(w)} đánh giá đang chờ trả lời` : bad.length ? `${bad.length} bài cần bạn xử lý` : 'Mọi việc đã xong'}</h1><p class="m">${real || O.businesses.length} doanh nghiệp${real ? '' : ' mẫu'}, ${nf(cnt)} đánh giá, ${sch.length} bài nháp.</p><div class="row"><button class="go" data-a="new">Soạn bài đăng</button><button data-a="syncall">Cập nhật tất cả</button></div>`)
+      + (S.workspace.backup_error ? sec(`<div class="warn"><strong>Lần sao lưu gần nhất chưa thành công</strong><span>${esc(S.workspace.backup_error)}</span><button data-a="go" data-v="sao-luu">Xem</button></div>`) : '')
+      + sec(`<div><h2>Theo doanh nghiệp</h2><div class="list">${O.businesses.map(b => { const C = O.channels.filter(c => c.business_id === b.id); return `<div class="line"><div><h3>${esc(b.name)}</h3>${C.map(c => `<p class="m">${esc(nameOf(c))}: ${c.count ? `★ ${nf(c.rating, 1)}, ${nf(c.count)} đánh giá${c.waiting ? `, <strong style="color:var(--hot)">${c.waiting} chờ trả lời</strong>` : ''}` : c.connected ? 'đang lấy dữ liệu' : 'chưa kết nối'}</p>`).join('')}</div><button data-a="openbiz" data-v="${b.id}">Mở</button></div>`; }).join('')}</div></div>
+<div><h2>Bài cần để ý</h2><div class="list">${[...bad, ...sch].slice(0, 12).map(t => `<div class="line"><div><h3>${esc(t.title || TYPE[t.type])}</h3><p class="m">${esc(t.business)}, ${esc(nameOf(t))}${t.error ? '. ' + esc(t.error) : ''}</p></div><span class="tag ${ST[t.status][1]}">${ST[t.status][0]}</span></div>`).join('') || empty('Không có bài nào đang dở.')}</div></div>`, false, true)
+      + (err.length ? sec(`<h2>Kênh cập nhật chưa được</h2><div class="list">${err.map(c => `<div class="line"><div><h3>${esc(O.businesses.find(b => b.id === c.business_id).name)}</h3><p class="m">${esc(c.sync_error)}</p></div><button data-a="go" data-v="ket-noi">Xem kết nối</button></div>`).join('')}</div>`, true) : '');
+  },
+  'tuong-tac'() {
+    if (!B) return needBiz('Đánh giá');
+    const R = B.interactions.filter(r => !F.ch || r.channel_id === F.ch), rated = R.filter(r => r.rating), w = R.filter(r => !r.reply).length, avg = rated.reduce((s, r) => s + r.rating, 0) / (rated.length || 1);
+    return hero('Đánh giá', `<div class="two"><div style="display:grid;gap:12px"><div class="big">${rated.length ? nf(avg, 2) : '–'}</div><p>${nf(R.length)} đánh giá. ${w ? `<strong>${w} chưa trả lời.</strong>` : R.length ? 'Đã trả lời hết.' : ''}</p><div class="row">${w ? `<button class="go" data-a="batch">Trả lời hàng loạt</button>` : ''}</div></div>
+<div class="dist">${[5, 4, 3, 2, 1].map(s => { const n = rated.filter(r => r.rating === s).length; return `<div><span>${s} ★</span><i style="--w:${rated.length ? n / rated.length * 100 : 0}%"></i><span>${nf(n)}</span></div>`; }).join('')}</div></div>`)
+      + sec(`<div class="pair flt"><label><span class="sr">Tìm</span><input id="rq" data-i="rq" type="search" placeholder="Nội dung, tên khách" value="${esc(F.q)}"></label><select data-c="rst" aria-label="Trạng thái">${opts([['cho', 'Chưa trả lời'], ['roi', 'Đã trả lời'], ['', 'Tất cả']], F.st)}</select><select data-c="rs" aria-label="Số sao">${opts([['', 'Mọi số sao'], ...[5, 4, 3, 2, 1].map(n => [n, n + ' sao'])], F.star)}</select><select data-c="rch" aria-label="Nền tảng">${opts([['', 'Mọi nền tảng'], ...B.channels.map(c => [c.id, nameOf(c)])], F.ch)}</select></div><div id="rl">${revList()}</div>`);
+  },
+  'noi-dung'() {
+    if (!B) return needBiz('Nội dung');
+    const all = B.contents, L = all.filter(c => c.type === F.tab), live = all.filter(c => c.type === 'post').flatMap(c => c.publications).filter(p => p.status === 'published').map(p => +new Date(p.published_at)).concat(B.channels.flatMap(c => (c.data.posts || []).map(x => +new Date(x)))), days = live.length ? Math.floor((Date.now() - Math.max(...live)) / 864e5) : null, nhap = all.filter(c => c.publications.every(p => p.status === 'draft')).length;
+    return hero('Nội dung', `<h1>${days === null ? 'Chưa có bài đăng nào' : days <= 0 ? 'Bạn vừa đăng bài hôm nay' : `Bài gần nhất đăng cách đây ${days} ngày`}</h1><p class="m">${nhap ? `${nhap} nội dung còn để nháp.` : 'Bạn soạn rồi bấm đăng khi nào muốn, phần mềm không tự đăng.'}</p><div class="row"><button class="go" data-a="new">Soạn bài đăng</button><button data-a="newitem">Thêm sản phẩm, dịch vụ</button></div>`)
+      + sec(`<div class="chips" role="group" aria-label="Loại">${Object.entries(TYPE).map(([k, t]) => `<button data-a="tab" data-v="${k}" aria-pressed="${k === F.tab}">${t} (${all.filter(c => c.type === k).length})</button>`).join('')}</div><div class="list">${L.map(c => { const lock = c.publications.some(p => ['published', 'publishing'].includes(p.status)); return `<article><div class="line" style="display:grid"><div class="row" style="flex-wrap:nowrap;align-items:flex-start">${B.hinh[c.media_id] ? `<img class="thumb" src="${B.hinh[c.media_id]}" alt="">` : ''}<div><h3>${esc(c.title || c.body.slice(0, 60))}</h3><p class="m">${c.options.price ? money(c.options.price) + ', ' : ''}${c.options.kind && c.type === 'post' ? esc(c.options.kind) + ', ' : ''}tạo ${day(c.created_at)}</p>${c.title && c.body ? `<p>${esc(c.body.length > 150 ? c.body.slice(0, 150) + '…' : c.body)}</p>` : ''}</div></div><div class="row">${lock ? `<button data-a="dup" data-v="${c.id}">Nhân bản</button>` : `<button data-a="editc" data-v="${c.id}">Sửa</button>`}<button class="txt" data-a="delc" data-v="${c.id}">Xóa</button></div></div>
+${c.publications.map(p => `<div class="row"><span class="tag ${ST[p.status][1]}">${esc(nameOf(B.channels.find(x => x.id === p.channel_id) || {}))}: ${ST[p.status][0]}</span><span class="m">${p.published_at ? at(p.published_at) : esc(p.error || '')}</span>${p.status === 'failed' ? `<button data-a="retry" data-v="${p.id}">Thử lại</button>` : ''}${p.status === 'manual' ? `<button data-a="copyc" data-v="${c.id}">Sao chép nội dung</button><button data-a="done" data-v="${p.id}">Đã đăng tay</button>` : ''}</div>`).join('')}</article>`; }).join('') || empty(`Chưa có ${TYPE[F.tab].toLowerCase()} nào.`)}</div>`);
+  },
+  soan() {
+    if (!B) return needBiz('Soạn nội dung');
+    if (!D || D.biz !== B.id) D = blank('post');
+    const isP = D.type === 'post', ofr = isP && D.kind !== 'Tin cập nhật', others = S.businesses.filter(b => b.id !== B.id && !b.is_sample);
+    return hero('Soạn nội dung', `<div class="row"><button data-a="contents">Quay lại</button><h1>${D.id ? 'Sửa' : 'Soạn'} ${TYPE[D.type].toLowerCase()}</h1></div>`)
+      + `<section class="sec"><div class="wrap two"><div class="form">
+<div class="pair"><label>Loại<select id="dtype" data-c="dtype">${opts(Object.entries(TYPE), D.type)}</select></label>${isP ? `<label>Kiểu bài<select id="dkind" data-c="dkind">${opts(['Tin cập nhật', 'Ưu đãi', 'Sự kiện'], D.kind)}</select></label>` : `<label>Giá (đồng)<input id="dprice" data-d="price" inputmode="numeric" value="${esc(D.price || '')}"></label>`}</div>
+<label>Tiêu đề${isP && !ofr ? ' (không bắt buộc)' : ''}<input id="dtitle" data-d="title" maxlength="${ofr ? 58 : 100}" value="${esc(D.title)}"></label>
+<label>Nội dung<textarea id="dbody" data-d="body" rows="8" maxlength="1500">${esc(D.body)}</textarea></label><p class="m" id="cnt" style="margin-top:-12px"></p>
+${ofr ? `<div class="pair"><label>Từ ngày<input type="date" id="dstart" data-d="start" value="${esc(D.start)}"></label><label>Đến ngày<input type="date" id="dend" data-d="end" value="${esc(D.end)}"></label></div>` : ''}${D.kind === 'Ưu đãi' && isP ? `<label>Mã giảm giá (không bắt buộc)<input id="dcoupon" data-d="coupon" maxlength="58" value="${esc(D.coupon)}"></label>` : ''}
+${isP && D.kind !== 'Ưu đãi' ? `<label>Nút trên bài<select id="dcta" data-c="dcta">${opts(['Không có nút', 'Gọi ngay', 'Đặt lịch', 'Đặt hàng', 'Mua ngay', 'Tìm hiểu thêm', 'Đăng ký'], D.cta)}</select></label>` : ''}
+${isP && (D.kind === 'Ưu đãi' || !['Không có nút', 'Gọi ngay'].includes(D.cta)) ? `<label>Link khi khách bấm<input id="durl" data-d="url" type="url" inputmode="url" placeholder="${esc(B.info.web || 'https://')}" value="${esc(D.url)}"></label>` : ''}
+<label>Ảnh kèm theo<input id="dimg" type="file" accept="image/*" data-f="dimg"></label>${D.img || D.media_id ? '<button class="txt" data-a="noimg" style="justify-self:start">Bỏ ảnh</button>' : ''}
+<div class="shots"><h3>Đăng lên</h3>${B.channels.map(c => `<label class="pick"><input type="checkbox" data-pc="${c.id}" ${D.channels.includes(c.id) ? 'checked' : ''}><span>${esc(nameOf(c))}<span class="m">${B.sample ? 'Doanh nghiệp mẫu, chỉ lưu trong phần mềm' : !c.connected ? 'Chưa kết nối, bạn sẽ phải đăng tay' : isP ? 'Đăng tự động' : 'Nền tảng không cho đăng tự động loại này, phần mềm soạn sẵn để bạn chép sang'}</span></span></label>`).join('')}
+${!D.id && isP && !B.sample && others.length ? `<h3>Đăng cùng nội dung cho doanh nghiệp khác</h3>${others.map(b => `<label class="pick"><input type="checkbox" data-po="${b.id}" ${D.others.includes(b.id) ? 'checked' : ''}><span>${esc(b.name)}</span></label>`).join('')}` : ''}</div>
+<h2>Xem trước</h2><div class="post" id="pv"></div>
+<div class="row foot"><button class="go" data-a="publish">Đăng ngay</button><button data-a="draft">Lưu nháp</button></div></div>
+<div class="ai"><h2>Viết bằng AI</h2><h3>Chọn điều muốn viết</h3><div class="chips">${B.info.topics.map(t => `<button data-a="topic" data-v="${esc(t)}" aria-pressed="${D.topic === t}">${esc(t)}</button>`).join('')}</div>
+<label><span class="sr">Hoặc tự nhập</span><input id="dtopic" data-d="topic" placeholder="Hoặc tự nhập chủ đề" value="${esc(D.topic)}"></label>
+<p class="m">Phần mềm soạn sẵn câu lệnh có thông tin doanh nghiệp. Bạn sao chép, dán vào Claude hoặc ChatGPT, rồi dán kết quả về đây.</p><div class="row"><button data-a="copyp">Sao chép câu lệnh</button><a class="btn" href="https://claude.ai/new" target="_blank" rel="noopener">Mở Claude</a><a class="btn" href="https://chatgpt.com/" target="_blank" rel="noopener">Mở ChatGPT</a></div>
+<textarea id="paste" rows="5" aria-label="Kết quả" placeholder="Dán kết quả vào đây">${esc(D.paste)}</textarea><button data-a="usepaste">Đưa vào bài</button></div></div></section>`;
+  }
+};
+export const waitCount = () => B ? waiting().length : 0;
+export const resetOverview = () => { O = null; };
+async function loadOverview() { try { O = await api('overview'); render(); } catch (e) { $('#main h1').textContent = e.message; } }
+
+function revList() {
+  const q = F.q.trim().toLowerCase(), L = B.interactions.filter(r => (!F.ch || r.channel_id === F.ch) && (!F.star || r.rating === +F.star) && (!F.st || (F.st === 'cho') === !r.reply) && (!q || (r.author + ' ' + r.body).toLowerCase().includes(q)));
+  return `<p class="m">${nf(L.length)} đánh giá</p><div class="list">${L.slice(0, F.show).map(r => `<article><div class="row sp"><div class="row"><h3>${esc(r.author)}</h3>${stars(r.rating)}</div><span class="m">${day(r.date)}</span></div><p style="white-space:pre-line;overflow-wrap:anywhere">${esc(r.body) || '<span class="m">Khách chỉ chấm sao, không viết nội dung.</span>'}</p>${F.open === r.id ? `<textarea id="rt" rows="4" maxlength="4000" aria-label="Trả lời ${esc(r.author)}">${esc(r.reply || template(r))}</textarea><div class="row"><button class="go" data-a="send" data-v="${r.id}">${r.reply ? 'Lưu câu trả lời' : 'Gửi trả lời'}</button><button data-a="closer">Hủy</button></div>` : r.reply ? `<div class="rep"><strong>Đã trả lời</strong>\n${esc(r.reply)}</div><button class="txt" style="justify-self:start" data-a="openr" data-v="${r.id}">Sửa câu trả lời</button>` : `<button style="justify-self:start" data-a="openr" data-v="${r.id}">Trả lời</button>`}</article>`).join('') || empty(!B.interactions.length ? 'Chưa có đánh giá nào.' : F.st === 'cho' && !q && !F.star ? 'Không còn đánh giá nào chờ trả lời.' : 'Không có đánh giá nào khớp bộ lọc.')}</div>${L.length > F.show ? `<button data-a="morer">Xem thêm (${nf(L.length - F.show)})</button>` : ''}`;
+}
+const list = () => { $('#rl').innerHTML = revList(); };
+
+const blank = (type, o = {}) => ({ biz: B.id, type, title: '', body: '', kind: 'Tin cập nhật', cta: 'Gọi ngay', url: '', coupon: '', start: iso(new Date()), end: iso(new Date(Date.now() + 14 * 864e5)), price: '', topic: '', img: '', media_id: null, paste: '', channels: B.channels.map(c => c.id), others: [], ...o });
+const fromContent = (c, keep) => blank(c.type, { ...(keep && { id: c.id, channels: c.publications.map(p => p.channel_id) }), title: c.title, body: c.body, media_id: c.media_id, ...Object.fromEntries(['kind', 'cta', 'url', 'coupon', 'price', 'start', 'end'].filter(k => c.options[k]).map(k => [k, c.options[k]])) });
+export function preview() {
+  if (!$('#pv')) return;
+  const tel = D.type === 'post' && /(\+84|0)[\d .-]{8,}/.test(D.body);
+  $('#cnt').textContent = `${nf(D.body.length)}/1.500 ký tự.` + (tel ? ' Bài có số điện thoại, Google dễ từ chối. Hãy dùng nút Gọi ngay.' : ''); $('#cnt').style.color = tel ? 'var(--hot)' : '';
+  $('#pv').innerHTML = `${D.img || B.hinh[D.media_id] ? `<img src="${esc(D.img || B.hinh[D.media_id])}" alt="Ảnh kèm bài">` : ''}<div><span class="m">${esc(B.name)}</span>${D.title ? `<strong>${esc(D.title)}</strong>` : ''}${D.type !== 'post' && +D.price ? `<span>${money(D.price)}</span>` : ''}<span>${esc(D.body || 'Nội dung sẽ hiện ở đây.')}</span>${D.type === 'post' && D.kind === 'Ưu đãi' && D.coupon ? `<span>Mã: ${esc(D.coupon)}</span>` : ''}${D.type === 'post' && D.kind !== 'Ưu đãi' && D.cta !== 'Không có nút' ? `<strong style="color:var(--hot)">${esc(D.cta)}</strong>` : ''}</div>`;
+}
+function intoPost(t) { const L = t.replace(/[*#]+/g, '').trim().split('\n'); D.title = L[0].replace(/^tiêu đề:\s*/i, '').slice(0, 58); D.body = L.slice(1).join('\n').replace(/^\s*nội dung:\s*/i, '').trim().slice(0, 1500); if (!D.body) { D.body = L[0]; D.title = ''; } }
+const payload = () => ({ type: D.type, title: D.title, body: D.body, options: { kind: D.type === 'post' ? D.kind : '', cta: D.type === 'post' ? D.cta : '', url: D.url, coupon: D.coupon, start: D.start, end: D.end, price: +String(D.price).replace(/\D/g, '') || 0 }, media_id: D.media_id });
+async function saveContent(mode, btn) {
+  if (!D.title.trim() && !D.body.trim()) return toast('Bạn điền tiêu đề hoặc nội dung trước nhé.');
+  if (!D.channels.length) return toast('Bạn chọn ít nhất một nơi đăng.');
+  if (mode === 'now' && D.type === 'post' && !B.sample) { const n = D.others.length; if (!await ask('Đăng bài này?', `Bài sẽ hiện công khai trên ${B.channels.filter(c => D.channels.includes(c.id)).map(nameOf).join(', ')} của ${B.name}${n ? ` và ${n} doanh nghiệp khác` : ''}.`, 'Đăng ngay')) return; }
+  await busy(btn, 'Đang gửi…', async () => {
+    if (D.img) D.media_id = (await api('media', 'POST', await (await fetch(D.img)).blob())).id;
+    const plats = B.channels.filter(c => D.channels.includes(c.id)).map(c => c.platform), id = D.id;
+    const res = await api('contents' + (id ? '/' + id : ''), id ? 'PUT' : 'POST', { ...payload(), business_id: B.id, channels: D.channels, mode }), all = res.publications.map(p => ({ ...p, biz: B.name }));
+    const others = mode === 'draft' ? [] : D.others, body = payload(); D = null;
+    for (const o of others) { const name = S.businesses.find(b => b.id === o).name; try { const d = await api(`businesses/${o}/data`), ch = d.channels.filter(c => plats.includes(c.platform)).map(c => c.id); all.push(...(await api('contents', 'POST', { ...body, business_id: o, channels: ch, mode })).publications.map(p => ({ ...p, biz: name }))); } catch (e) { all.push({ biz: name, status: 'failed', error: e.message }); } }
+    F.tab = body.type; await openBiz(B.id); go('noi-dung');
+    const bad = all.filter(p => ['failed', 'manual'].includes(p.status));
+    if (bad.length) dlg(`<h2>${bad.length === all.length ? 'Bài chưa lên' : `${all.length - bad.length}/${all.length} bài đã xong`}</h2><div class="list">${bad.map(p => `<div><h3>${esc(p.biz)}</h3><p class="m">${esc(p.error)}</p></div>`).join('')}</div><button data-a="close">Đóng</button>`);
+    else toast(mode === 'draft' ? 'Đã lưu nháp.' : `Đã đăng ${all.length} bài.`);
+  });
+}
+async function syncAll(btn) {
+  const C = O.channels.filter(c => c.connected); if (!C.length) return toast('Chưa có kênh nào được kết nối.');
+  await busy(btn, 'Đang cập nhật…', async () => { const bad = []; for (const [i, c] of C.entries()) { btn.textContent = `Đang cập nhật ${i + 1}/${C.length}…`; try { await syncChannel(c.id); } catch (e) { bad.push(e.message); if (/kết nối/.test(e.message)) break; } } O = null; await refresh(); toast(bad.length ? `${bad.length} kênh chưa cập nhật được: ${bad[0]}` : 'Đã cập nhật xong.'); });
+}
+export async function syncChannel(id) { for (let i = 0; i < 400; i++) if (!(await api(`channels/${id}/sync`, 'POST', {})).more) return; }
+
+const cntB = () => { const n = $$('[data-b]:checked').length, b = $('#sa'); if (b) { b.textContent = `Gửi ${n} câu trả lời`; b.disabled = !n; } };
+export const actions = {
+  async openbiz(v) { await openBiz(v); const w = waitCount(); if (w) { filterReviews({ st: 'cho' }); go('tuong-tac'); } else go(UI[0].pages[0].id); },
+  syncall: (_, b) => syncAll(b), contents() { go('noi-dung'); },
+  async sample(_, b) { await busy(b, 'Đang thêm…', async () => { const { id } = await api('sample', 'POST', {}); O = null; await refresh(id); toast('Đã thêm hai doanh nghiệp mẫu.'); }); },
+  tab(v) { F.tab = v; render(); }, new() { D = B && blank('post'); go('soan'); }, newitem() { D = B && blank('product'); go('soan'); },
+  editc(v) { D = fromContent(B.contents.find(c => c.id === v), true); go('soan'); }, dup(v) { D = fromContent(B.contents.find(c => c.id === v)); go('soan'); },
+  async delc(v, b) { const c = B.contents.find(c => c.id === v), ext = c.publications.some(p => p.external); if (!await ask('Xóa nội dung này?', ext ? 'Bài cũng bị gỡ khỏi nền tảng đã đăng. Không lấy lại được.' : 'Không lấy lại được.', 'Xóa')) return; await busy(b, 'Đang xóa…', async () => { await api('contents/' + v, 'DELETE'); await openBiz(B.id); render(); toast('Đã xóa.'); }); },
+  async retry(v, b) { await busy(b, 'Đang đăng…', async () => { const r = await api(`publications/${v}/retry`, 'POST', {}); await openBiz(B.id); render(); toast(r.status === 'published' ? 'Đã đăng.' : r.error); }); },
+  async done(v, b) { await busy(b, 'Đang lưu…', async () => { await api(`publications/${v}/done`, 'POST', {}); await openBiz(B.id); render(); }); },
+  copyc(v) { const c = B.contents.find(c => c.id === v); copy([c.title, c.options.price ? money(c.options.price) : '', c.body].filter(Boolean).join('\n')); },
+  openr(v) { F.open = v; list(); $('#rt').focus(); }, closer() { F.open = ''; list(); }, morer() { F.show += 20; list(); },
+  async send(v, b) { const text = $('#rt').value.trim(); if (!text) return toast('Câu trả lời đang trống.'); await busy(b, 'Đang gửi…', async () => { await api(`interactions/${v}/reply`, 'POST', { text }); B.interactions.find(r => r.id === v).reply = text; F.open = ''; O = null; render(); toast('Đã gửi trả lời.'); }); },
+  batch() {
+    const L = waiting().filter(r => !F.ch || r.channel_id === F.ch).slice(0, 40);
+    dlg(`<h2>Trả lời hàng loạt</h2><p class="m">Câu trả lời đã soạn sẵn, bạn sửa được từng câu. Đánh giá từ 3 sao trở xuống để trống ô chọn vì nên đọc kỹ trước khi gửi.</p><div class="list">${L.map(r => `<div style="display:flex;gap:12px"><input type="checkbox" data-b="${r.id}" ${(r.rating ?? 0) > 3 ? 'checked' : ''} aria-label="Chọn ${esc(r.author)}"><div style="flex:1;display:grid;gap:6px"><div class="row"><h3>${esc(r.author)}</h3>${stars(r.rating)}</div>${r.body ? `<p class="m">${esc(r.body)}</p>` : ''}<textarea id="t${r.id}" rows="3" aria-label="Trả lời ${esc(r.author)}">${esc(template(r))}</textarea></div></div>`).join('')}</div><div class="row foot"><button class="go" data-a="sendall" id="sa"></button><button data-a="close">Hủy</button></div>`); cntB();
+  },
+  async sendall(_, b) {
+    const L = $$('[data-b]:checked').map(x => [x.dataset.b, $('#t' + x.dataset.b).value.trim()]).filter(x => x[1]); let ok = 0, err = '';
+    await busy(b, 'Đang gửi…', async () => { for (const [id, text] of L) { try { await api(`interactions/${id}/reply`, 'POST', { text }); B.interactions.find(r => r.id === id).reply = text; ok++; b.textContent = `Đã gửi ${ok}/${L.length}`; } catch (e) { err = e.message; if (/kết nối|mạng|hạn mức/.test(err)) break; } } });
+    closeDlg(); O = null; render(); toast(err ? `Đã gửi ${ok}/${L.length}. ${err}` : `Đã trả lời ${ok} đánh giá.`);
+  },
+  topic(v) { D.topic = v; render(); }, noimg() { D.img = ''; D.media_id = null; render(); },
+  async copyp(_, b) { if (!D.topic && !D.title) return toast('Bạn chọn chủ đề trước nhé.'); await busy(b, 'Đang soạn…', async () => copy((await api('ai', 'POST', { business_id: B.id, type: D.type, topic: D.topic || D.title, options: { kind: D.kind } })).prompt)); },
+  usepaste() { const t = $('#paste').value; if (!t.trim()) return toast('Bạn dán kết quả vào ô trước nhé.'); D.paste = ''; intoPost(t); render(); toast('Đã đưa vào bài.'); },
+  publish: (_, b) => saveContent('now', b), draft: (_, b) => saveContent('draft', b)
+};
+export const changes = {
+  rst(v) { F.st = v; F.show = 10; }, rs(v) { F.star = v; F.show = 10; }, rch(v) { F.ch = v; F.show = 10; },
+  dtype(v) { D.type = v; }, dkind(v) { D.kind = v; if (v !== 'Tin cập nhật') D.title = D.title.slice(0, 58); }, dcta(v) { D.cta = v; }
+};
+export const inputs = { rq(v) { F.q = v; F.show = 10; list(); } };
+export const files = { async dimg(f) { let c = await shrink(f, 1600); if (Math.min(c.width, c.height) < 250) throw new Error('Ảnh nhỏ quá, cần ít nhất 250 x 250 điểm.'); let q = .86; do { D.img = c.toDataURL('image/jpeg', q); q -= .14; } while (D.img.length > 1.7e6 && q > .3); D.media_id = null; } };
+export function onField(t) {
+  const d = t.dataset;
+  if (d.d) { D[d.d] = t.value; preview(); }
+  else if (t.id === 'paste') D.paste = t.value;
+  else if (d.b) cntB();
+  else for (const [k, a] of [['pc', 'channels'], ['po', 'others']]) if (d[k]) D[a] = t.checked ? [...D[a], d[k]] : D[a].filter(x => x !== d[k]);
+}
