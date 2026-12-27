@@ -3,12 +3,16 @@ import { Fail, DRIVE } from '../loi/chung.js';
 const DAYS = { MONDAY: 'Thứ 2', TUESDAY: 'Thứ 3', WEDNESDAY: 'Thứ 4', THURSDAY: 'Thứ 5', FRIDAY: 'Thứ 6', SATURDAY: 'Thứ 7', SUNDAY: 'Chủ nhật' };
 const CTA = { 'Gọi ngay': 'CALL', 'Đặt lịch': 'BOOK', 'Đặt hàng': 'ORDER', 'Mua ngay': 'SHOP', 'Tìm hiểu thêm': 'LEARN_MORE', 'Đăng ký': 'SIGN_UP' };
 const METRIC = { BUSINESS_DIRECTION_REQUESTS: 'directions', CALL_CLICKS: 'calls', WEBSITE_CLICKS: 'web', BUSINESS_BOOKINGS: 'bookings', BUSINESS_IMPRESSIONS_DESKTOP_MAPS: 'views', BUSINESS_IMPRESSIONS_DESKTOP_SEARCH: 'views', BUSINESS_IMPRESSIONS_MOBILE_MAPS: 'views', BUSINESS_IMPRESSIONS_MOBILE_SEARCH: 'views' };
-const READ = 'name,title,storefrontAddress,phoneNumbers,categories,websiteUri,regularHours,specialHours,profile,metadata';
+const READ = 'name,title,storefrontAddress,phoneNumbers,categories,websiteUri,regularHours,specialHours,profile,metadata,serviceItems';
 const ymd = s => { const [year, month, day] = s.split('-').map(Number); return { year, month, day }; };
 const hm = t => `${t?.hours ?? 0}:${String(t?.minutes ?? 0).padStart(2, '0')}`;
 
 // v4 (Google My Business API) giờ chỉ còn dùng cho bài đăng và ảnh. Đánh giá dùng API riêng, Google ra tháng 12/2026, còn ở bản alpha nên có thể đổi.
 const host = { v4: 'https://mybusiness.googleapis.com/v4/', rev: 'https://businessprofilereviews.googleapis.com/v1alpha/', acc: 'https://mybusinessaccountmanagement.googleapis.com/v1/', info: 'https://mybusinessbusinessinformation.googleapis.com/v1/', perf: 'https://businessprofileperformance.googleapis.com/v1/' };
+
+const homNay = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10), chuoiNgay = d => d ? [d.year, String(d.month).padStart(2, '0'), String(d.day).padStart(2, '0')].join('-') : '';
+const gio = t => `${String((t?.hours ?? 0) % 24).padStart(2, '0')}:${String(t?.minutes ?? 0).padStart(2, '0')}`, tuGio = s => { const [hours, minutes] = s.split(':').map(Number); return { hours, minutes }; };
+const tenDV = s => s.freeFormServiceItem?.label?.displayName || s.structuredServiceItem?.serviceTypeId || '';
 
 export function googleMaps() {
   async function call(token, url, method = 'GET', body) {
@@ -47,13 +51,14 @@ export function googleMaps() {
         addr: [...(a.addressLines || []), a.sublocality, a.locality, a.administrativeArea].filter(Boolean).join(', '),
         phone: l.phoneNumbers?.primaryPhone || '', web: l.websiteUri || '', desc: l.profile?.description || '',
         hours: groups.map(x => (x.from === x.to ? x.from : `${x.from} – ${x.to}`) + ': ' + x.h).join('; '),
-        holiday: (l.specialHours?.specialHourPeriods || []).some(p => { const d = p.endDate || p.startDate; return d && `${d.year}-${String(d.month).padStart(2, '0')}-${String(d.day).padStart(2, '0')}` >= today; })
+        holiday: (l.specialHours?.specialHourPeriods || []).some(p => chuoiNgay(p.endDate || p.startDate) >= today)
       },
-      data: { reviewLink: l.metadata?.newReviewUri || '', mapsLink: l.metadata?.mapsUri || '' }
+      data: { reviewLink: l.metadata?.newReviewUri || '', mapsLink: l.metadata?.mapsUri || '', dichVu: (l.serviceItems || []).map(tenDV).filter(Boolean).slice(0, 200) }
     };
   }
   // Đánh giá, và bài đăng cùng ảnh, nằm ở hai API riêng. API nào chưa mở thì vẫn lấy phần còn lại và ghi chú cho người dùng.
   const ghiChu = L => L.length ? `Google chưa mở phần ${L.join(' và phần ')} cho phần mềm. Các phần khác vẫn cập nhật được.` : null, neuMo = p => p.catch(e => { if (!e.chuaBat) throw e; return null; });
+  const hoSo = (c, token, mask) => call(token, `${host.info}${loc(c)}?readMask=${mask}`), suaHoSo = (c, token, mask, b) => call(token, `${host.info}${loc(c)}?updateMask=${mask}`, 'PATCH', b);
   const loc = c => 'locations/' + c.external_id.split('/locations/')[1];
 
   return {
@@ -63,10 +68,15 @@ export function googleMaps() {
     contentTypes: ['post', 'product', 'service'],
 
     /** Trả về câu giải thích nếu loại nội dung này phải đăng tay, hoặc null nếu đăng tự động được. */
-    manualReason: c => c.type === 'post' ? null : 'Google không cho phần mềm đăng sản phẩm và dịch vụ thay bạn. Bạn chép nội dung sang Google Maps nhé.',
+    manualReason: c => c.type !== 'product' ? null : 'Google không cho phần mềm đăng sản phẩm thay bạn. Bạn chép nội dung sang Google Maps nhé.',
 
     validate(c, info) {
       const o = c.options;
+      if (c.type === 'service') {
+        if (!c.title.trim()) throw new Fail('Dịch vụ cần có tên ở ô Tiêu đề.');
+        if (c.title.length > 120) throw new Fail('Tên dịch vụ tối đa 120 ký tự.');
+        if (c.body.length > 300) throw new Fail(`Mô tả dịch vụ trên Google tối đa 300 ký tự, bạn đang có ${c.body.length}.`);
+      }
       if (c.type !== 'post') return;
       if (!c.body.trim()) throw new Fail('Bài chưa có nội dung.');
       if (c.body.length > 1500) throw new Fail('Bài trên Google Maps tối đa 1.500 ký tự.');
@@ -99,7 +109,7 @@ export function googleMaps() {
       if (!st.step) {
         const [l, media, posts] = await Promise.all([call(token, `${host.info}${loc(channel)}?readMask=${READ}`), neuMo(call(token, base + '/media?pageSize=1')), neuMo(call(token, base + '/localPosts?pageSize=100'))]);
         const p = profile(l);
-        Object.assign(out, { name: p.name, info: p.info, data: { ...p.data, ...(media && { photos: media.totalMediaItemCount ?? 0 }), ...(posts && { posts: (posts.localPosts || []).filter(x => x.state !== 'REJECTED').map(x => x.createTime) }) } });
+        Object.assign(out, { name: p.name, info: p.info, data: { ...p.data, ...(media && { photos: media.totalMediaItemCount ?? 0 }), ...(posts && { posts: (posts.localPosts || []).filter(x => x.state !== 'REJECTED').map(x => x.createTime), bai: (posts.localPosts || []).slice().sort((a, b) => (b.createTime || '').localeCompare(a.createTime || '')).slice(0, 20).map(x => ({ id: x.name.split('/').pop(), t: x.createTime, chu: (x.event?.title ? x.event.title + '. ' : '') + (x.summary || '').slice(0, 200), link: x.searchUrl || '', tuChoi: x.state === 'REJECTED' })) }) } });
         st = { fullAt: st.fullAt, since: channel.synced_at, step: 'metrics', dong: media && posts ? [] : ['bài đăng, ảnh'] };
         if (first) return { ...out, state: st, more: true };
       }
@@ -133,6 +143,15 @@ export function googleMaps() {
     async reply({ channel, token, interaction, text }) { await call(token, `${host.rev}${loc(channel)}/reviews/${encodeURIComponent(interaction.external_id)}/reply`, 'PATCH', { comment: text }); },
 
     async publish({ channel, token, content: c, mediaUrl, info }) {
+      if (c.type === 'service') {
+        // Google chỉ cho ghi cả danh sách một lần, nên đọc danh sách mới nhất rồi thêm vào cuối, không đụng tới các mục đang có.
+        const l = await hoSo(channel, token, 'categories,metadata,serviceItems'), cu = l.serviceItems || [], ten = c.title.trim();
+        if (l.metadata?.canModifyServiceList === false) throw new Fail('Google không mở danh sách dịch vụ cho danh mục của hồ sơ này.');
+        if (cu.some(s => tenDV(s).toLowerCase() === ten.toLowerCase())) throw new Fail(`Hồ sơ đã có dịch vụ "${ten}".`);
+        const gia = Number(c.options.price) || 0;
+        await suaHoSo(channel, token, 'serviceItems', { serviceItems: [...cu, { ...(gia && { price: { currencyCode: 'VND', units: String(gia) } }), freeFormServiceItem: { category: l.categories.primaryCategory.name, label: { displayName: ten, ...(c.body.trim() && { description: c.body.trim() }), languageCode: 'vi' } } }] });
+        return { externalId: 'dich-vu/' + ten };
+      }
       const o = c.options, kind = o.kind || 'Tin cập nhật', b = { languageCode: 'vi', summary: c.body, topicType: 'STANDARD' };
       if (kind === 'Tin cập nhật' && c.title) b.summary = c.body.length + c.title.length < 1498 ? c.title + '\n\n' + c.body : c.body;
       if (kind !== 'Tin cập nhật') { b.topicType = kind === 'Ưu đãi' ? 'OFFER' : 'EVENT'; b.event = { title: c.title, schedule: { startDate: ymd(o.start), endDate: ymd(o.end) } }; }
@@ -144,7 +163,49 @@ export function googleMaps() {
       return { externalId: r.name };
     },
     // Bài có thể đã đăng bằng tài khoản khác cùng quản trị hồ sơ, nên ghép lại đường dẫn theo tài khoản đang dùng.
-    async unpublish({ channel, token, externalId }) { await call(token, `${host.v4}${channel.external_id}/localPosts/${externalId.split('/').pop()}`, 'DELETE'); },
+    async unpublish({ channel, token, externalId }) {
+      if (externalId.startsWith('dich-vu/')) {
+        const cu = (await hoSo(channel, token, 'serviceItems')).serviceItems || [], con = cu.filter(s => s.freeFormServiceItem?.label?.displayName !== externalId.slice(8));
+        if (con.length < cu.length) await suaHoSo(channel, token, 'serviceItems', { serviceItems: con });
+        return;
+      }
+      await call(token, `${host.v4}${channel.external_id}/localPosts/${externalId.split('/').pop()}`, 'DELETE');
+    },
+
+    /** Thêm một ảnh vào hồ sơ. Google tự tải ảnh từ link công khai. */
+    async themAnh({ channel, token, mediaUrl }) { await call(token, `${host.v4}${channel.external_id}/media`, 'POST', { mediaFormat: 'PHOTO', locationAssociation: { category: 'ADDITIONAL' }, sourceUrl: mediaUrl }); },
+
+    /** Việc riêng của Google Maps. Trả về ra: kết quả cho màn hình, luu: phần cần ghi vào kho. */
+    viec: {
+      async docDanhMuc({ channel, token }) { const c = (await hoSo(channel, token, 'categories')).categories || {}, gon = x => ({ id: x.name, ten: x.displayName }); return { ra: { chinh: c.primaryCategory?.displayName || '', phu: (c.additionalCategories || []).map(gon) } }; },
+      async timDanhMuc({ token, body }) {
+        const tim = f => call(token, `${host.info}categories?${new URLSearchParams({ regionCode: 'VN', languageCode: 'vi', view: 'BASIC', pageSize: 30, filter: f })}`), q = body.tim.replace(/["\\]/g, '');
+        const j = await tim('displayName=' + q).catch(e => { if (!e.sai) throw e; return tim(`displayName="${q}"`); });
+        return { ra: { ds: (j.categories || []).map(x => ({ id: x.name, ten: x.displayName })) } };
+      },
+      async luuDanhMuc({ channel, token, body }) {
+        const chinh = (await hoSo(channel, token, 'categories')).categories?.primaryCategory?.name; if (!chinh) throw new Fail('Hồ sơ chưa có danh mục chính. Bạn đặt trên Google trước nhé.');
+        const phu = body.phu.filter(x => x.id !== chinh).slice(0, 9);
+        await suaHoSo(channel, token, 'categories', { categories: { primaryCategory: { name: chinh }, additionalCategories: phu.map(x => ({ name: x.id })) } });
+        return { luu: { info: { cats2: phu.map(x => x.ten) } } };
+      },
+      async docGioLe({ channel, token }) {
+        const L = (await hoSo(channel, token, 'specialHours')).specialHours?.specialHourPeriods || [];
+        return { ra: { ds: L.map(p => ({ ngay: chuoiNgay(p.startDate), nghi: !!p.closed, mo: p.closed ? '08:00' : gio(p.openTime), dong: p.closed ? '17:00' : gio(p.closeTime) })).filter(x => x.ngay >= homNay()).sort((a, b) => (a.ngay + a.mo).localeCompare(b.ngay + b.mo)) } };
+      },
+      async luuGioLe({ channel, token, body }) {
+        const L = body.ds.map(x => {
+          if (!/^\d{4}-\d\d-\d\d$/.test(x.ngay) || x.ngay < homNay()) throw new Fail('Bạn chọn ngày từ hôm nay trở đi nhé.');
+          if (x.nghi) return { startDate: ymd(x.ngay), closed: true };
+          if (x.mo === '00:00' && x.dong === '00:00') return { startDate: ymd(x.ngay), openTime: { hours: 0 }, endDate: ymd(x.ngay), closeTime: { hours: 24 } }; // mở cả ngày
+          if (!x.mo || !x.dong || x.mo === x.dong) throw new Fail('Ngày có mở cửa cần giờ mở và giờ đóng khác nhau.');
+          const cuoi = x.dong < x.mo ? new Date(Date.parse(x.ngay) + 864e5).toISOString().slice(0, 10) : x.ngay; // đóng cửa sau nửa đêm
+          return { startDate: ymd(x.ngay), openTime: tuGio(x.mo), endDate: ymd(cuoi), closeTime: tuGio(x.dong) };
+        });
+        await suaHoSo(channel, token, 'specialHours', { specialHours: { specialHourPeriods: L } });
+        return { luu: { info: { holiday: L.length > 0 } } };
+      }
+    },
 
     /** Sửa thông tin gốc trên Google. Chỉ các trường này; phần còn lại sửa trực tiếp trên Google Maps. */
     editable: ['desc', 'phone', 'web'],

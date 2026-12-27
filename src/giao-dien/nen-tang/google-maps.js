@@ -1,6 +1,6 @@
 // Màn hình riêng của Google Maps: Hiệu quả, Điểm SEO, Đối thủ, Mã QR.
 import qrcode from '../qrcode.cjs';
-import { $, esc, nf, day, iso, opts, field, empty, hero, sec, api, S, B, channelOf, toast, dlg, closeDlg, ask, copy, busy, save, shrink, go, render, openBiz } from '../core.js';
+import { $, $$, esc, nf, day, iso, opts, field, empty, hero, sec, api, S, B, channelOf, toast, dlg, closeDlg, ask, copy, busy, save, shrink, go, render, openBiz } from '../core.js';
 import { needBiz, filterReviews, syncChannel, resetOverview } from '../pages-chung.js';
 
 const ID = 'google-maps', ch = () => channelOf(ID);
@@ -19,18 +19,20 @@ const posts30 = () => { const c = ch(), own = B.contents.filter(x => x.type === 
 
 /* Điểm luôn tính từ dữ liệu hiện tại của hồ sơ */
 function audit() {
-  const c = B.info, R = revs(), items = B.contents.filter(x => x.type !== 'post' && x.publications.some(p => p.status === 'published')).length, last30 = posts30(), photos = ch()?.data.photos || 0;
-  const w = R.filter(r => !r.reply).length, rr = R.length ? 1 - w / R.length : 0, a = avg(R), n30 = recent().length;
+  const c = B.info, R = revs(), dem = t => B.contents.filter(x => x.type === t && x.publications.some(p => p.status === 'published')).length, items = dem('product') + Math.max(dem('service'), ch()?.data.dichVu?.length || 0), last30 = posts30(), photos = ch()?.data.photos || 0;
+  const w = R.filter(r => !r.reply).length, rr = R.length ? 1 - w / R.length : 0, a = avg(R), n30 = recent().length, noi = ch()?.connected, sua = noi ? 'gbp' : 'editbiz';
   const T = (g, name, max, k, nowT, todo, act) => ({ g, name, max, got: Math.round(max * Math.min(1, Math.max(0, k))), now: nowT, todo, act });
   return [
-    T('Thông tin', 'Tên và danh mục chính', 8, +!!(B.name && c.cat), c.cat || 'Chưa có', 'Chọn danh mục chính', 'editbiz'), T('Thông tin', 'Danh mục phụ', 6, +!!c.cats2.length, c.cats2.join(', ') || 'Chưa có', 'Thêm danh mục phụ', 'editbiz'),
-    T('Thông tin', 'Địa chỉ và số điện thoại', 8, (!!c.addr + !!c.phone) / 2, c.addr && c.phone ? 'Đủ' : 'Còn thiếu', 'Điền địa chỉ và số điện thoại', 'editbiz'), T('Thông tin', 'Giờ mở cửa', 6, +!!c.hours, c.hours || 'Chưa có', 'Điền giờ mở cửa', 'editbiz'),
-    T('Thông tin', 'Giờ ngày lễ', 5, +!!c.holiday, c.holiday ? 'Đã đặt' : 'Chưa đặt', 'Đặt giờ mở cửa ngày lễ', 'editbiz'), T('Thông tin', 'Mô tả từ 250 ký tự', 8, c.desc.length / 250, c.desc.length + ' ký tự', 'Viết mô tả đủ 250 ký tự', 'editbiz'),
+    T('Thông tin', 'Tên và danh mục chính', 8, +!!(B.name && c.cat), c.cat || 'Chưa có', 'Chọn danh mục chính', sua), T('Thông tin', 'Danh mục phụ', 6, +!!c.cats2.length, c.cats2.join(', ') || 'Chưa có', 'Thêm danh mục phụ', noi ? 'danhmuc' : 'editbiz'),
+    T('Thông tin', 'Địa chỉ và số điện thoại', 8, (!!c.addr + !!c.phone) / 2, c.addr && c.phone ? 'Đủ' : 'Còn thiếu', 'Điền địa chỉ và số điện thoại', c.addr ? 'editbiz' : sua), T('Thông tin', 'Giờ mở cửa', 6, +!!c.hours, c.hours || 'Chưa có', 'Điền giờ mở cửa', sua),
+    T('Thông tin', 'Giờ ngày lễ', 5, +!!c.holiday, c.holiday ? 'Đã đặt' : 'Chưa đặt', 'Đặt giờ mở cửa ngày lễ', noi ? 'giole' : 'editbiz'), T('Thông tin', 'Mô tả từ 250 ký tự', 8, c.desc.length / 250, c.desc.length + ' ký tự', 'Viết mô tả đủ 250 ký tự', 'editbiz'),
     T('Thông tin', 'Website dùng HTTPS', 7, +c.web.startsWith('https://'), c.web || 'Chưa có', 'Thêm website dùng HTTPS', 'editbiz'),
-    T('Nội dung', 'Có từ 50 ảnh', 8, photos / 50, photos + ' ảnh', 'Thêm ảnh trên Google Maps cho đủ 50', 'maps'), T('Nội dung', 'Hai bài đăng trong 30 ngày', 10, last30 / 2, last30 + ' bài', 'Đăng thêm bài mới', 'new'), T('Nội dung', 'Năm sản phẩm, dịch vụ', 8, items / 5, items + ' mục', 'Thêm sản phẩm hoặc dịch vụ', 'newitem'),
-    T('Đánh giá', 'Điểm trung bình từ 4,5', 8, a >= 4.5 ? 1 : a / 5 * .8, R.length ? nf(a, 1) : 'Chưa có', 'Nâng điểm trung bình lên 4,5', 'gmreviews'), T('Đánh giá', 'Năm đánh giá mới trong 30 ngày', 8, n30 / 5, n30 + ' đánh giá', 'Mời khách viết đánh giá bằng mã QR', 'qr'),
-    T('Đánh giá', 'Trả lời từ 95% đánh giá', 10, rr >= .95 && w < 4 ? 1 : rr * .7, R.length ? `Còn ${w} chưa trả lời` : 'Chưa có', 'Trả lời các đánh giá đang chờ', 'gmreviews')];
+    T('Nội dung', 'Có từ 50 ảnh', 8, photos / 50, photos + ' ảnh', 'Thêm ảnh cho đủ 50', noi ? 'themanh' : 'maps'), T('Nội dung', 'Hai bài đăng trong 30 ngày', 10, last30 / 2, last30 + ' bài', 'Đăng thêm bài mới', 'new'), T('Nội dung', 'Năm sản phẩm, dịch vụ', 8, items / 5, items + ' mục', 'Thêm dịch vụ hoặc sản phẩm', 'newdv'),
+    T('Đánh giá', 'Điểm trung bình từ 4,5', 8, a >= 4.5 ? 1 : a / 5 * .8, R.length ? nf(a, 1) : 'Chưa có đánh giá để tính', R.length && 'Mời thêm khách đánh giá để nâng điểm trung bình lên 4,5', 'qr'), T('Đánh giá', 'Năm đánh giá mới trong 30 ngày', 8, n30 / 5, n30 + ' đánh giá', 'Mời khách viết đánh giá bằng mã QR', 'qr'),
+    T('Đánh giá', 'Trả lời từ 95% đánh giá', 10, rr >= .95 && w < 4 ? 1 : rr * .7, R.length ? w ? `Còn ${w} chưa trả lời` : 'Đã trả lời hết' : 'Chưa có đánh giá để trả lời', w && 'Trả lời các đánh giá đang chờ', 'gmreviews')];
 }
+/** Việc làm được ngay. Mục chưa có gì để làm (hồ sơ chưa có đánh giá thì không có gì để trả lời) thì không giao việc. */
+const canLam = () => audit().filter(t => t.got < t.max && t.todo).sort((a, b) => (b.max - b.got) - (a.max - a.got));
 const total = () => audit().reduce((s, t) => s + t.got, 0);
 const period = () => F.m < 0 ? `Năm ${F.y}` : `Tháng ${F.m + 1}/${F.y}`;
 
@@ -38,17 +40,17 @@ const V = {
   'maps-hieu-qua'() {
     const k = F.k, v = sum(k), py = F.m === 0 ? F.y - 1 : F.y, pm = F.m === 0 ? 11 : F.m - 1, cur = F.y === now.getFullYear() && (F.m < 0 || F.m === now.getMonth()), prev = cur ? 0 : F.m < 0 ? sum(k, F.y - 1) : met(py, pm, k), pc = prev ? Math.round((v / prev - 1) * 100) : null;
     const vals = Array.from({ length: 12 }, (_, i) => met(F.y, i, k)), mx = Math.max(...vals, 1), has = B.metrics.length, lastDay = B.metrics.map(m => m.last).sort().at(-1), R = revs().filter(r => r.date.getFullYear() === F.y && (F.m < 0 || r.date.getMonth() === F.m)), c = ch();
-    const fig = (n, t, s, a) => `<button data-a="${a}"><span class="m">${t}</span><strong>${n}</strong><span class="m">${s}</span></button>`, T = audit().filter(t => t.got < t.max).sort((a, b) => (b.max - b.got) - (a.max - a.got)).slice(0, 4);
-    return hero('Google Maps, Hiệu quả', `<h1>${has ? `${period()} có ${nf(v)} ${METRICS[k][2]}` : 'Hồ sơ chưa có số liệu'}</h1><p class="m">${!has ? (c?.connected ? 'Phần mềm đang lấy số liệu từ Google.' : 'Số liệu xuất hiện sau khi kết nối tài khoản Google.') : (pc === null ? '' : `${pc === 0 ? 'Bằng' : pc > 0 ? `Tăng ${pc}% so với` : `Giảm ${-pc}% so với`} ${F.m < 0 ? 'năm' : 'tháng'} trước. `) + (cur && lastDay ? `Số liệu mới có tới ngày ${lastDay.split('-').reverse().join('/')}.` : '')}</p>
+    const fig = (n, t, s, a) => `<button data-a="${a}"><span class="m">${t}</span><strong>${n}</strong><span class="m">${s}</span></button>`, T = canLam().slice(0, 4);
+    return hero('Google Maps, Hiệu quả', `<h1>${has ? `${period()} có ${nf(v)} ${METRICS[k][2]}` : 'Hồ sơ chưa có số liệu'}</h1><p class="m">${!has ? (c?.connected ? (c.synced_at ? 'Google chưa có số liệu cho hồ sơ này.' : 'Bạn bấm Cập nhật để lấy số liệu từ Google.') : 'Số liệu xuất hiện sau khi kết nối tài khoản Google.') : (pc === null ? '' : `${pc === 0 ? 'Bằng' : pc > 0 ? `Tăng ${pc}% so với` : `Giảm ${-pc}% so với`} ${F.m < 0 ? 'năm' : 'tháng'} trước. `) + (cur && lastDay ? `Số liệu mới có tới ngày ${lastDay.split('-').reverse().join('/')}.` : '')}</p>
 <div class="chips" role="group" aria-label="Chỉ số">${METRICS.map((m, i) => `<button data-a="metric" data-v="${i}" aria-pressed="${i === k}">${m[1]}</button>`).join('')}</div>
 <div class="bars" role="group" aria-label="${METRICS[k][1]} theo tháng">${vals.map((x, i) => `<button data-a="month" data-v="${i}" aria-pressed="${i === F.m}" aria-label="Tháng ${i + 1}: ${nf(x)}">${x > 999 ? nf(x / 1000, 1) + 'k' : x}<i style="height:${x / mx * 78}%"></i>T${i + 1}</button>`).join('')}</div>
 <div class="row"><select data-c="gmo" aria-label="Tháng" style="width:auto">${opts([[-1, 'Cả năm'], ...Array.from({ length: 12 }, (_, i) => [i, 'Tháng ' + (i + 1)])], F.m)}</select><select data-c="gyr" aria-label="Năm" style="width:auto">${opts([now.getFullYear(), now.getFullYear() - 1], F.y)}</select>${c?.connected ? '<button data-a="gmsync">Cập nhật</button>' : ''}<button data-a="report">Báo cáo tháng</button></div>${c?.sync_error ? `<p>${esc(c.sync_error)}</p>` : ''}`)
-      + sec(`<div class="figs">${fig(nf(R.length), 'Đánh giá mới', `Tổng ${nf(revs().length)}`, 'gmreviews')}${fig(nf(R.filter(r => r.rating === 5).length), 'Đánh giá 5 sao', `Tổng ${nf(revs().filter(r => r.rating === 5).length)}`, 'gmreviews')}${fig(nf(R.filter(r => r.rating <= 2).length), 'Đánh giá 1, 2 sao', `Tổng ${nf(revs().filter(r => r.rating <= 2).length)}`, 'gmlow')}${fig(nf(c?.data.photos), 'Ảnh', 'Trên hồ sơ', 'maps')}${fig(posts30(), 'Bài đăng', 'Trong 30 ngày', 'contents')}${fig(total(), 'Điểm SEO', 'Trên 100', 'score')}</div>`)
+      + sec(`<div class="figs">${fig(nf(R.length), 'Đánh giá mới', `Tổng ${nf(revs().length)}`, 'gmreviews')}${fig(nf(R.filter(r => r.rating === 5).length), 'Đánh giá 5 sao', `Tổng ${nf(revs().filter(r => r.rating === 5).length)}`, 'gmreviews')}${fig(nf(R.filter(r => r.rating <= 2).length), 'Đánh giá 1, 2 sao', `Tổng ${nf(revs().filter(r => r.rating <= 2).length)}`, 'gmlow')}${fig(nf(c?.data.photos), 'Ảnh', 'Trên hồ sơ', c?.connected ? 'themanh' : 'maps')}${fig(posts30(), 'Bài đăng', 'Trong 30 ngày', 'contents')}${fig(total(), 'Điểm SEO', 'Trên 100', 'score')}</div>`)
       + sec(`<h2>Nên làm trước</h2><div class="list">${T.map(t => `<div class="line"><div><h3>${t.todo}</h3><p class="m">Thêm được ${t.max - t.got} điểm SEO</p></div><button data-a="${t.act}">Làm</button></div>`).join('') || empty('Hồ sơ này đã đủ các mục chính.')}</div>`, true);
   },
   'maps-diem-seo'() {
-    const A = audit(), t = total(), todo = A.filter(x => x.got < x.max).sort((a, b) => (b.max - b.got) - (a.max - a.got)), h = B.scores.filter(s => s.channel_id === ch()?.id).slice(0, 6);
-    return hero('Google Maps, Điểm SEO', `<div class="two"><div class="row" style="align-items:flex-end"><div class="big">${t}</div><p style="padding-bottom:12px">trên 100 điểm</p></div><div style="display:grid;gap:14px;align-content:center"><p>${todo.length ? `Làm xong ${todo.length} việc bên dưới sẽ thêm được ${100 - t} điểm.` : 'Hồ sơ đã đạt đủ điểm.'}</p><div class="meter"><i style="width:${t}%"></i></div><p class="m">${h.length ? 'Các lần chấm: ' + h.map(x => `${x.total} (${day(x.day + 'T00:00')})`).join(', ') + '.' : 'Bấm Lưu điểm để theo dõi tiến bộ theo thời gian.'}</p><div class="row"><button class="go" data-a="rescore">Lưu điểm hôm nay</button><button data-a="editbiz">Bổ sung thông tin</button></div></div></div><p class="m">Đây là điểm nội bộ của phần mềm để biết hồ sơ còn thiếu gì, không phải điểm của Google.</p>`)
+    const A = audit(), t = total(), todo = canLam(), them = todo.reduce((s, x) => s + x.max - x.got, 0), h = B.scores.filter(s => s.channel_id === ch()?.id).slice(0, 6);
+    return hero('Google Maps, Điểm SEO', `<div class="two"><div class="row" style="align-items:flex-end"><div class="big">${t}</div><p style="padding-bottom:12px">trên 100 điểm</p></div><div style="display:grid;gap:14px;align-content:center"><p>${todo.length ? `Làm xong ${todo.length} việc bên dưới sẽ thêm được ${them} điểm.${them < 100 - t ? ' Phần còn lại tính khi hồ sơ có đánh giá của khách.' : ''}` : t === 100 ? 'Hồ sơ đã đạt đủ điểm.' : 'Bạn đã làm hết các việc. Phần còn lại tính khi có đánh giá của khách.'}</p><div class="meter"><i style="width:${t}%"></i></div><p class="m">${h.length ? 'Các lần chấm: ' + h.map(x => `${x.total} (${day(x.day + 'T00:00')})`).join(', ') + '.' : 'Bấm Lưu điểm để theo dõi tiến bộ theo thời gian.'}</p><div class="row"><button class="go" data-a="rescore">Lưu điểm hôm nay</button><button data-a="editbiz">Bổ sung thông tin</button></div></div></div><p class="m">Đây là điểm nội bộ của phần mềm để biết hồ sơ còn thiếu gì, không phải điểm của Google.</p>`)
       + sec(`<h2>Việc cần làm</h2><div class="list">${todo.map(x => `<div class="line"><div><h3>${x.todo}</h3><p class="m">Hiện tại: ${esc(x.now)}</p></div><div class="row"><span class="tag hot">+${x.max - x.got} điểm</span><button data-a="${x.act}">Làm ngay</button></div></div>`).join('') || empty('Không còn việc nào.')}</div>`)
       + sec(['Thông tin', 'Nội dung', 'Đánh giá'].map(g => { const L = A.filter(x => x.g === g); return `<div><div class="row sp"><h2>${g}</h2><strong>${L.reduce((s, x) => s + x.got, 0)}/${L.reduce((s, x) => s + x.max, 0)}</strong></div><div class="list">${L.map(x => `<div class="line" style="grid-template-columns:minmax(0,1fr) auto"><div>${x.name}<p class="m" style="overflow-wrap:anywhere">${esc(x.now)}</p></div><strong style="color:var(--${x.got < x.max ? 'hot' : 'ok'})">${x.got}/${x.max}</strong></div>`).join('')}</div></div>`; }).join(''), true, true);
   },
@@ -103,14 +105,34 @@ function reportText() {
   const m = F.m < 0 ? now.getMonth() : F.m, R = revs().filter(r => r.date.getFullYear() === F.y && r.date.getMonth() === m), py = m ? F.y : F.y - 1, pm = m ? m - 1 : 11;
   return `Báo cáo Google Maps tháng ${m + 1}/${F.y}\n${B.name}\n\n` + METRICS.map((t, i) => { const p = met(py, pm, i); return `${t[1]}: ${nf(met(F.y, m, i))}${p ? ` (tháng trước ${nf(p)})` : ''}`; }).join('\n') + `\nĐánh giá mới: ${R.length}${R.length ? `, trung bình ${nf(avg(R), 1)} sao` : ''}\nĐã trả lời: ${R.filter(r => r.reply).length}/${R.length}\nĐiểm SEO hiện tại: ${total()}/100`;
 }
+/* Danh mục phụ, giờ ngày lễ, ảnh: gửi thẳng lên hồ sơ */
+const viec = (ten, body = {}) => api(`channels/${ch().id}/viec/${ten}`, 'POST', body);
+let DM = { phu: [], ds: null }, LE = [];
+const LE_CO_DINH = [['01-01', 'Tết Dương lịch'], ['04-30', 'Giải phóng miền Nam'], ['05-01', 'Quốc tế Lao động'], ['09-02', 'Quốc khánh']];
+const leToi = () => { const h = iso(new Date()), y = new Date().getFullYear(); return LE_CO_DINH.map(([d, t]) => [`${y}-${d}` >= h ? `${y}-${d}` : `${y + 1}-${d}`, t]).sort().filter(([d]) => !LE.some(x => x.ngay === d)); };
+const veDM = () => dlg(`<h2>Danh mục phụ</h2><p class="m">Danh mục chính: ${esc(DM.chinh)}. Chỉ thêm danh mục đúng với việc bạn đang kinh doanh, tối đa 9.</p><div class="list">${DM.phu.map((x, i) => `<div class="line"><span>${esc(x.ten)}</span><button type="button" class="txt" data-a="bodm" data-v="${i}">Bỏ</button></div>`).join('') || empty('Chưa có danh mục phụ.')}</div>
+<form class="form" data-form="timdm"><label>Tìm danh mục<input id="dmq" value="${esc(DM.tim || '')}" placeholder="Ví dụ: Cửa hàng mũ" required minlength="2"></label><button style="justify-self:start">Tìm</button></form>${DM.ds ? `<div class="chips" style="flex-wrap:wrap">${DM.ds.map((x, i) => `<button data-a="themdm" data-v="${i}">+ ${esc(x.ten)}</button>`).join('') || empty('Không thấy danh mục nào. Google chỉ tìm theo chữ đầu của tên, bạn thử từ khác, ví dụ "Cửa hàng", "Nhà sản xuất".')}</div>` : ''}<div class="row foot"><button class="go" data-a="luudm">Lưu lên Google</button><button data-a="close">Hủy</button></div>`);
+const docLe = () => { LE = $$('[data-le]').map(x => ({ ngay: x.querySelector('[type=date]').value, nghi: x.querySelector('select').value === '1', mo: x.querySelectorAll('[type=time]')[0]?.value || '08:00', dong: x.querySelectorAll('[type=time]')[1]?.value || '17:00' })); };
+const veLe = () => dlg(`<h2>Giờ mở cửa ngày lễ</h2><p class="m">Khách xem Google Maps sẽ biết ngày đó bạn nghỉ hay mở. Tết Nguyên đán và ngày nghỉ khác thì bấm Thêm ngày.</p><div class="list">${LE.map((x, i) => `<div data-le class="row"><input type="date" aria-label="Ngày" value="${esc(x.ngay)}" min="${iso(new Date())}" style="width:auto"><select data-c="lenghi" aria-label="Nghỉ hay mở" style="width:auto">${opts([['1', 'Nghỉ cả ngày'], ['0', 'Mở cửa']], x.nghi ? '1' : '0')}</select>${x.nghi ? '' : `<input type="time" aria-label="Giờ mở" value="${esc(x.mo)}" style="width:auto"><input type="time" aria-label="Giờ đóng" value="${esc(x.dong)}" style="width:auto">`}<button type="button" class="txt" data-a="bole" data-v="${i}">Bỏ</button></div>`).join('') || empty('Chưa đặt ngày nào.')}</div><div class="chips" style="flex-wrap:wrap">${leToi().map(([d, t]) => `<button data-a="themle" data-v="${d}">+ ${t} ${day(d + 'T00:00')}</button>`).join('')}<button data-a="themle" data-v="">+ Thêm ngày</button></div><div class="row foot"><button class="go" data-a="luule">Lưu lên Google</button><button data-a="close">Hủy</button></div>`);
+const canNoi = () => { if (!ch()?.connected) throw new Error('Hồ sơ này chưa kết nối tài khoản Google.'); };
+
 const re = async () => { await openBiz(B.id); render(); };
 export const googleMaps = {
   id: ID, name: 'Google Maps', icon: 'pin', views: V, after,
+  nutSua: [['danhmuc', 'Sửa danh mục phụ'], ['giole', 'Đặt giờ ngày lễ'], ['themanh', 'Thêm ảnh'], ['gbp', 'Mở trang quản lý của Google']],
   pages: [{ id: 'maps-hieu-qua', title: 'Hiệu quả', icon: 'bars' }, { id: 'maps-diem-seo', title: 'Điểm SEO', icon: 'score' }, { id: 'maps-doi-thu', title: 'Đối thủ', icon: 'vs' }, { id: 'maps-ma-qr', title: 'Mã QR', icon: 'qr' }],
   actions: {
     metric(v) { F.k = +v; render(); }, month(v) { F.m = F.m === +v ? -1 : +v; render(); }, score() { go('maps-diem-seo'); }, qr() { go('maps-ma-qr'); },
     gmreviews() { filterReviews({ ch: ch()?.id || '', st: revs().some(r => !r.reply) ? 'cho' : '' }); go('tuong-tac'); }, gmlow() { filterReviews({ ch: ch()?.id || '', star: '1' }); go('tuong-tac'); },
     maps() { window.open(ch()?.data.mapsLink || 'https://business.google.com/', '_blank', 'noopener'); },
+    gbp() { window.open('https://business.google.com/locations', '_blank', 'noopener'); },
+    danhmuc: (_, b) => busy(b, 'Đang tải…', async () => { canNoi(); DM = { ds: null, ...await viec('docDanhMuc') }; veDM(); }),
+    themdm(v) { const x = DM.ds[v]; if (DM.phu.length >= 9) return toast('Google cho tối đa 9 danh mục phụ.'); if (!DM.phu.some(p => p.id === x.id) && x.ten !== DM.chinh) DM.phu.push(x); veDM(); }, bodm(v) { DM.phu.splice(v, 1); veDM(); },
+    luudm: (_, b) => busy(b, 'Đang gửi…', async () => { await viec('luuDanhMuc', { phu: DM.phu }); closeDlg(); await re(); toast('Đã gửi danh mục phụ lên Google. Google có thể duyệt trước khi hiện.'); }),
+    giole: (_, b) => busy(b, 'Đang tải…', async () => { canNoi(); LE = (await viec('docGioLe')).ds; veLe(); }),
+    themle(v) { docLe(); LE.push({ ngay: v, nghi: true, mo: '08:00', dong: '17:00' }); veLe(); }, bole(v) { docLe(); LE.splice(v, 1); veLe(); },
+    luule: (_, b) => busy(b, 'Đang gửi…', async () => { docLe(); await viec('luuGioLe', { ds: LE }); closeDlg(); await re(); toast('Đã gửi giờ ngày lễ lên Google.'); }),
+    themanh() { canNoi(); dlg(`<h2>Thêm ảnh vào hồ sơ</h2><form class="form" data-form="anhmaps"><label>Chọn ảnh, tối đa 10 ảnh mỗi lần<input id="manh" type="file" accept="image/*" multiple required></label><p class="m">Ảnh sẽ hiện công khai trên Google Maps của ${esc(B.name)}. Ảnh cần rõ nét, cạnh ngắn từ 250 điểm trở lên.</p><div class="row foot"><button class="go">Đưa lên Google</button><button type="button" data-a="close">Hủy</button></div></form>`); },
     gmsync: (_, b) => busy(b, 'Đang cập nhật…', async () => { await syncChannel(ch().id); resetOverview(); await re(); toast('Đã cập nhật.'); }),
     report() { dlg(`<h2>Báo cáo tháng</h2><div class="rep">${esc(reportText())}</div><div class="row foot"><button class="go" data-a="copyrep">Sao chép</button><button data-a="csv">Tải bảng cả năm (CSV)</button><button data-a="close">Đóng</button></div>`); }, copyrep() { copy(reportText()); },
     csv() { const rows = [['Tháng', ...METRICS.map(m => m[1]), 'Đánh giá mới'], ...Array.from({ length: 12 }, (_, i) => [`${i + 1}/${F.y}`, ...METRICS.map((_, k) => met(F.y, i, k)), revs().filter(r => r.date.getFullYear() === F.y && r.date.getMonth() === i).length])]; save(new Blob(['\ufeff' + rows.map(r => r.join(',')).join('\n')], { type: 'text/csv' }), `bao-cao-${F.y}.csv`); },
@@ -121,8 +143,15 @@ export const googleMaps = {
     savelink: (_, b) => busy(b, 'Đang lưu…', async () => { await api(`channels/${ch().id}/data`, 'PUT', { reviewLink: typed() }); ch().data.reviewLink = typed(); toast('Đã lưu link.'); }),
     qsave: (_, b) => busy(b, 'Đang tạo…', async () => { await document.fonts?.load('700 104px "Be Vietnam Pro"', Q.text).catch(() => {}); let cv; if (Q.fmt === 'png') { cv = document.createElement('canvas'); cv.width = cv.height = 1200; drawQR(cv); } else cv = poster(); await save(Q.fmt === 'pdf' ? await pdf(cv) : await blobOf(cv, 'image/png'), 'ma-qr.' + (Q.fmt === 'pdf' ? 'pdf' : 'png')); })
   },
-  changes: { gmo(v) { F.m = +v; }, gyr(v) { F.y = +v; }, qfmt(v) { Q.fmt = v; } },
+  changes: { lenghi() { docLe(); veLe(); }, gmo(v) { F.m = +v; }, gyr(v) { F.y = +v; }, qfmt(v) { Q.fmt = v; } },
   inputs: { qtext(v) { Q.text = v; after(); }, qlink() { after(); } },
   files: { async qlogo(f) { Q.logo = await shrink(f, 600); } },
-  forms: { rival: (g, b) => busy(b, 'Đang thêm…', async () => { await api(`businesses/${B.id}/competitors`, 'POST', { platform: ID, name: g('vname'), ...Object.fromEntries(['star', 'n', 'fresh', 'photos', 'posts', 'km'].map(k => [k, g('v' + k)])) }); closeDlg(); await re(); toast('Đã thêm đối thủ.'); }) }
+  forms: {
+    timdm: (g, b) => busy(b, 'Đang tìm…', async () => { DM.tim = g('dmq'); DM.ds = (await viec('timDanhMuc', { tim: DM.tim })).ds; veDM(); }),
+    anhmaps: (_, b) => busy(b, 'Đang gửi…', async () => {
+      const L = [...$('#manh').files].slice(0, 10); let ok = 0, loi = '';
+      for (const f of L) { try { const c = await shrink(f, 2048); if (Math.min(c.width, c.height) < 250) throw new Error(`Ảnh ${f.name} nhỏ quá.`); await api(`channels/${ch().id}/photos`, 'POST', await blobOf(c, 'image/jpeg')); b.textContent = `Đã gửi ${++ok}/${L.length}`; } catch (e) { loi = e.message; if (!/nhỏ quá|Không đọc được/.test(loi)) break; } }
+      closeDlg(); await re(); toast(loi ? `Đã gửi ${ok}/${L.length} ảnh. ${loi}` : `Đã gửi ${ok} ảnh lên Google.`);
+    }),
+    rival: (g, b) => busy(b, 'Đang thêm…', async () => { await api(`businesses/${B.id}/competitors`, 'POST', { platform: ID, name: g('vname'), ...Object.fromEntries(['star', 'n', 'fresh', 'photos', 'posts', 'km'].map(k => [k, g('v' + k)])) }); closeDlg(); await re(); toast('Đã thêm đối thủ.'); }) }
 };

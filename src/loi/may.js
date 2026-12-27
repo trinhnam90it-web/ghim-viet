@@ -38,7 +38,7 @@ const R = []; const on = (m, path, fn) => R.push({ m, re: new RegExp('^' + path.
 
 on('GET', 'session', async () => {
   const c = await kho.chung(), ds = await tatCaDN();
-  return { workspace: { app_name: c.app_name, signature: c.signature, backup_error: c.backup?.error }, platforms: nenTang.map(p => ({ id: p.id, name: p.name, ready: gg.daCai(), providerName: 'Google', contentTypes: p.contentTypes, editable: p.editable || [] })), businesses: ds.map(b => ({ id: b.id, name: b.name, is_sample: b.is_sample })) };
+  return { workspace: { app_name: c.app_name, signature: c.signature, backup_error: c.backup?.error }, platforms: nenTang.map(p => ({ id: p.id, name: p.name, ready: gg.daCai(), providerName: 'Google', contentTypes: p.contentTypes, tuDong: p.contentTypes.filter(type => !p.manualReason({ type })), editable: p.editable || [] })), businesses: ds.map(b => ({ id: b.id, name: b.name, is_sample: b.is_sample })) };
 });
 on('PUT', 'workspace', ({ body }) => { const a = str(body.app_name, 24, 'tên phần mềm', true), b = str(body.signature, 80, 'chữ ký'); return kho.suaChung(c => { c.app_name = a; c.signature = b; }); });
 
@@ -116,6 +116,25 @@ on('POST', 'interactions/:id/reply', async ({ id, body }) => {
 
 /* Nội dung */
 const suaPub = (dnId, id, fn) => kho.suaDN(dnId, d => { for (const c of d.contents) for (const p of c.publications) if (p.id === id) return fn(p, c, d); throw new Fail('Không tìm thấy bài này.'); });
+/** Đưa ảnh lên Drive của người dùng rồi gọi fn với link công khai. Chỉ thử dạng link khác khi nền tảng chắc chắn chưa nhận ảnh. */
+async function quaLink(ch, ten, anh, fn) {
+  const links = await voi(ch.connection_id, [DRIVE], async t => drive.anhCongKhai(t, await drive.thuMuc(t, 'anh', 'Ghim Việt - ảnh đăng bài'), ten, anh));
+  for (const [i, u] of links.entries()) { try { return await fn(u); } catch (e) { if (!e.sai || i === links.length - 1) throw e; } }
+}
+const kenhNoi = async id => { const { d, x: c } = await kenhCua(id); if (d.is_sample) throw new Fail('Doanh nghiệp mẫu không gửi gì lên Google được.'); if (!c.connection_id) throw new Fail('Hồ sơ này chưa kết nối tài khoản.'); return { d, c, p: P(c.platform) }; };
+on('POST', 'channels/:id/photos', async ({ id, body }) => {
+  const { d, c, p } = await kenhNoi(id); if (!p.themAnh) throw new Fail('Nền tảng này chưa thêm ảnh từ phần mềm được.');
+  await quaLink(c, newId() + '.jpg', body, mediaUrl => voi(c.connection_id, p.scopes, t => p.themAnh({ channel: c, token: t, mediaUrl })));
+  await kho.suaDN(d.id, d => { const k = d.channels.find(k => k.id === id); k.data.photos = (k.data.photos || 0) + 1; });
+});
+/** Việc riêng của từng nền tảng, khai trong mục viec của phần nối. */
+on('POST', 'channels/:id/viec/:ten', async ({ id, ten, body }) => {
+  const { d, c, p } = await kenhNoi(id); if (!Object.hasOwn(p.viec || {}, ten)) throw new Fail('Nền tảng này không có việc đó.');
+  const r = await voi(c.connection_id, p.scopes, t => p.viec[ten]({ channel: c, token: t, info: d.info, body }));
+  if (r.luu) await kho.suaDN(d.id, d => { Object.assign(d.info, r.luu.info); Object.assign(d.channels.find(k => k.id === id).data, r.luu.data); });
+  return r.ra;
+});
+
 /** Đăng một bài đã được giữ chỗ (status = publishing). Không bao giờ tự đăng lại. */
 async function dang(dnId, id) {
   const d = await dn(dnId), c = d.contents.find(c => c.publications.some(p => p.id === id)), pub = c.publications.find(p => p.id === id), ch = d.channels.find(k => k.id === pub.channel_id), p = P(ch.platform);
@@ -124,15 +143,12 @@ async function dang(dnId, id) {
   const why = p.manualReason(c); if (why) return xong('manual', why);
   if (!ch.connection_id) return xong('manual', 'Kênh này chưa kết nối tài khoản nên bạn cần đăng tay.');
   try {
-    p.validate(c, d.info); let links = [null];
-    if (c.media_id) {
+    p.validate(c, d.info); const gui = async mediaUrl => (await voi(ch.connection_id, p.scopes, t => p.publish({ channel: ch, token: t, content: c, info: d.info, mediaUrl }))).externalId;
+    if (c.media_id && c.type === 'post') {
       const anh = await kho.doc('anh:' + c.media_id); if (!anh) throw new Fail('Ảnh của bài không có trên máy này. Bạn bấm Sửa để chọn lại ảnh.');
-      links = await voi(ch.connection_id, [DRIVE], async t => drive.anhCongKhai(t, await drive.thuMuc(t, 'anh', 'Ghim Việt - ảnh đăng bài'), `${c.media_id}.jpg`, anh));
+      return await xong('published', null, await quaLink(ch, c.media_id + '.jpg', anh, gui));
     }
-    for (const [i, mediaUrl] of links.entries()) {
-      try { return await xong('published', null, (await voi(ch.connection_id, p.scopes, t => p.publish({ channel: ch, token: t, content: c, info: d.info, mediaUrl }))).externalId); }
-      catch (e) { if (!e.sai || i === links.length - 1) throw e; } // chỉ thử link ảnh khác khi Google chắc chắn chưa nhận bài
-    }
+    return await xong('published', null, await gui(null));
   } catch (e) {
     if (!(e instanceof Fail)) console.error('Đăng bài', e);
     return xong('failed', (e instanceof Fail ? e.message : 'Lỗi không xác định.') + (e.unsure ? ' Bài có thể đã lên, bạn kiểm tra trên nền tảng trước khi thử lại.' : ''));

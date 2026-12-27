@@ -19,6 +19,8 @@ Không cần sửa cấu trúc dữ liệu hay các trang chung. Có bốn việ
 | `cungMot(a, b)` | Hai kênh `{external_id, data}` có phải cùng một trang, hồ sơ không, kể cả khi lấy từ hai tài khoản. Trùng thì chỉ giữ của tài khoản kết nối trước |
 | `sync({channel, token, state, now})` | Làm một phần việc đồng bộ. Trả `{name, info, data, interactions, metrics, removeUnseenSince, note, state, more}`. `note` là câu báo cho người dùng khi chỉ lấy được một phần |
 | `reply`, `publish`, `unpublish` | Trả lời, đăng bài, gỡ bài. Lỗi mà bài có thể đã lên thì gắn `unsure: true`, phiên hỏng thì `hetPhien: true`, nền tảng chắc chắn từ chối thì `sai: true` |
+| `themAnh({channel, token, mediaUrl})` | Thêm một ảnh vào hồ sơ, trang (không bắt buộc) |
+| `viec` | Các việc riêng của nền tảng, gọi qua `channels/<id>/viec/<tên>`. Trả `{ra, luu: {info, data}}` (không bắt buộc) |
 | `editable`, `updateInfo` | Các mục thông tin sửa được từ phần mềm |
 
 Dữ liệu riêng của nền tảng để trong `data` của kênh và `options` của nội dung.
