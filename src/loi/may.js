@@ -47,7 +47,7 @@ on('GET', 'overview', async () => {
   const ds = await tatCaDN(), channels = [], todo = [];
   for (const d of ds) {
     for (const c of d.channels) { const r = c.interactions.filter(i => i.rating); channels.push({ id: c.id, business_id: d.id, platform: c.platform, connected: !!c.connection_id, synced_at: c.synced_at, sync_error: c.sync_error, count: c.interactions.length, waiting: c.interactions.filter(i => !i.reply).length, rating: r.length ? r.reduce((s, i) => s + i.rating, 0) / r.length : null }); }
-    for (const c of d.contents) for (const p of c.publications) if (['failed', 'manual', 'draft'].includes(p.status)) todo.push({ id: c.id, business_id: d.id, business: d.name, title: c.title, type: c.type, status: p.status, error: p.error, platform: d.channels.find(k => k.id === p.channel_id)?.platform });
+    for (const c of d.contents) for (const p of c.publications) if (['failed', 'manual', 'draft'].includes(p.status)) todo.push({ id: c.id, business_id: d.id, business: d.name, title: c.title, type: c.type, status: p.status, error: p.error, platform: d.channels.find(k => k.id === p.channel_id)?.platform, connected: !!d.channels.find(k => k.id === p.channel_id)?.connection_id });
   }
   return { businesses: ds.map(b => ({ id: b.id, name: b.name, is_sample: b.is_sample })), channels, todo };
 });

@@ -10,7 +10,7 @@ const again = async k => { for (const x of [].concat(k)) delete X[x]; render(); 
 export const pages = {
   'doanh-nghiep'() {
     return hero('Doanh nghiệp', `<h1>${S.businesses.length} doanh nghiệp đang quản lý</h1><div class="row"><button class="go" data-a="addbiz">Thêm doanh nghiệp</button>${S.businesses.some(b => b.is_sample) ? '<button data-a="unsample">Xóa dữ liệu mẫu</button>' : '<button data-a="sample">Thêm dữ liệu mẫu</button>'}</div>`)
-      + sec(`<div class="list">${S.businesses.map(b => `<div class="line"><div><h3>${esc(b.name)}</h3>${b.is_sample ? '<p class="m">Dữ liệu mẫu hư cấu</p>' : ''}</div><div class="row"><button data-a="editbiz" data-v="${b.id}">Sửa thông tin</button><button class="txt" data-a="delbiz" data-v="${b.id}">Xóa</button></div></div>`).join('') || empty('Chưa có doanh nghiệp nào.')}</div>`);
+      + sec(`<div class="list">${S.businesses.filter(b => !B || B.all || b.id === B.id).map(b => `<div class="line"><div><h3>${esc(b.name)}</h3>${b.is_sample ? '<p class="m">Dữ liệu mẫu hư cấu</p>' : ''}</div><div class="row"><button data-a="editbiz" data-v="${b.id}">Sửa thông tin</button><button class="txt" data-a="delbiz" data-v="${b.id}">Xóa</button></div></div>`).join('') || empty('Chưa có doanh nghiệp nào.')}</div>`);
   },
   'ket-noi'() {
     need('conn', 'connections'); const C = X.conn || [];

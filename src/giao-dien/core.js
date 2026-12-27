@@ -27,20 +27,31 @@ export const api = goi;
 /** S: phiên và danh sách. B: dữ liệu của doanh nghiệp đang mở. */
 export const S = { businesses: [], platforms: [], workspace: {} };
 export let B = null;
-const memo = { get: k => { try { return localStorage.getItem('ghim-viet-' + k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('ghim-viet-' + k, v); } catch { /* chế độ riêng tư */ } } };
-export const remember = memo.set, recall = memo.get;
 export async function loadSession() { const s = await api('session'); for (const k of Object.keys(S)) delete S[k]; Object.assign(S, s); document.title = s.workspace.app_name; }
-export async function openBiz(id) {
-  id = S.businesses.find(b => b.id === (id || recall('dn')))?.id || S.businesses[0]?.id;
-  if (!id) { B = null; return; }
-  const d = await api(`businesses/${id}/data`), hinh = {};
-  await Promise.all([...new Set(d.contents.flatMap(anhCua))].map(async m => { const b = B?.hinh[m] || await anh(m).then(b => b && URL.createObjectURL(b)); if (b) hinh[m] = b; }));
-  for (const [m, u] of Object.entries(B?.hinh || {})) if (!hinh[m]) URL.revokeObjectURL(u);
+/** Các doanh nghiệp nằm trong lựa chọn Tất cả. Có doanh nghiệp thật thì không trộn dữ liệu mẫu vào. */
+const nhom = () => { const that = S.businesses.filter(b => !b.is_sample); return that.length ? that : S.businesses; };
+async function docDN(id) {
+  const d = await api(`businesses/${id}/data`);
+  for (const k of ['channels', 'contents', 'interactions', 'competitors']) for (const x of d[k]) x.biz = id; // để còn biết của ai khi gộp
   for (const i of d.interactions) i.date = new Date(i.created_at);
-  B = { ...d, id, hinh, name: d.business.name, info: { cat: '', cats2: [], addr: '', phone: '', web: '', hours: '', desc: '', topics: [], ...d.business.info }, sample: d.business.is_sample };
-  remember('dn', id);
+  return { ...d, id, name: d.business.name, info: { cat: '', cats2: [], addr: '', phone: '', web: '', hours: '', desc: '', topics: [], ...d.business.info }, sample: d.business.is_sample };
 }
-export const platform = id => S.platforms.find(p => p.id === id), channelOf = p => B?.channels.find(c => c.platform === p);
+/** Gộp nhiều doanh nghiệp thành một B có all = true. B.ds giữ từng doanh nghiệp. */
+function gopDN(ds) {
+  const chung = k => ds.flatMap(d => d[k]), moi = (a, b) => b.created_at.localeCompare(a.created_at);
+  return { all: true, id: '', ds, name: 'Tất cả doanh nghiệp', sample: ds.every(d => d.sample), info: { cat: '', cats2: [], addr: '', phone: '', web: '', hours: '', desc: '', topics: [...new Set(ds.flatMap(d => d.info.topics))].slice(0, 12) }, channels: chung('channels'), contents: chung('contents').sort(moi), interactions: chung('interactions').sort(moi), metrics: chung('metrics'), scores: chung('scores'), competitors: chung('competitors') };
+}
+/** Mở một doanh nghiệp. Không có id, hoặc id không còn, thì mở Tất cả. */
+export async function openBiz(id) {
+  if (!S.businesses.length) { B = null; return; }
+  const N = nhom(), mot = S.businesses.find(b => b.id === id) || (N.length === 1 ? N[0] : null), ds = await Promise.all((mot ? [mot] : N).map(b => docDN(b.id))), hinh = {};
+  await Promise.all([...new Set(ds.flatMap(d => d.contents).flatMap(anhCua))].map(async m => { const b = B?.hinh[m] || await anh(m).then(b => b && URL.createObjectURL(b)); if (b) hinh[m] = b; }));
+  for (const [m, u] of Object.entries(B?.hinh || {})) if (!hinh[m]) URL.revokeObjectURL(u);
+  B = { ...(mot ? ds[0] : gopDN(ds)), hinh };
+}
+/** Doanh nghiệp của một mục (đánh giá, bài, kênh) đang hiện. */
+export const cuaAi = x => B.all ? B.ds.find(d => d.id === x.biz) : B;
+export const platform = id => S.platforms.find(p => p.id === id);
 
 let toastT, undo;
 export function toast(t, un) { undo = un; $('#toast').innerHTML = `<span>${esc(t)}</span>${un ? '<button data-a="undo">Hoàn tác</button>' : ''}`; $('#toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => $('#toast').hidden = true, Math.max(4000, t.length * 70)); }
@@ -75,6 +86,6 @@ export const shrink = (f, max) => new Promise((ok, no) => { const u = URL.create
 const L = {}; export const link = o => Object.assign(L, o); // main.js gắn hàm vẽ và chuyển trang vào đây
 export const render = () => L.render(), go = p => { closeDlg(); if (location.hash === '#' + p) render(); else location.hash = p; };
 export const refresh = async (id = B?.id) => { await loadSession(); await openBiz(id); render(); };
-export const head = title => `<div class="mb">${logo}<strong>${esc(S.workspace.app_name)}</strong></div><div class="top"><span class="m">${title}</span>${S.businesses.length ? `<select id="co" data-c="co" aria-label="Chọn doanh nghiệp">${opts(S.businesses.map(b => [b.id, b.name]), B?.id)}</select>` : ''}</div>`;
+export const head = title => `<div class="mb">${logo}<strong>${esc(S.workspace.app_name)}</strong></div><div class="top"><span class="m">${title}</span>${S.businesses.length ? `<select id="co" data-c="co" aria-label="Chọn doanh nghiệp">${opts([...(nhom().length > 1 ? [['', `Tất cả (${nhom().length})`]] : []), ...S.businesses.map(b => [b.id, b.name])], B?.id)}</select>` : ''}</div>`;
 export const hero = (title, body) => `<section class="hero"><div class="wrap">${head(title)}${body}</div></section>`;
 export const sec = (body, alt, two) => `<section class="sec${alt ? ' alt' : ''}"><div class="wrap${two ? ' two' : ''}">${body}</div></section>`;
