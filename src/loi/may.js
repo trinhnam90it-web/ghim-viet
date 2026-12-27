@@ -5,6 +5,7 @@ import * as kho from './kho.js';
 import * as gg from './google.js';
 import * as drive from './drive.js';
 import * as saoLuu from './sao-luu.js';
+import { gopTrung } from './gop.js';
 import { duLieuMau } from './mau.js';
 import { contentPrompt } from './cau-lenh.js';
 import { nenTang } from '../nen-tang/index.js';
@@ -156,7 +157,7 @@ async function luuBai(body, id) {
 on('POST', 'contents', ({ body }) => luuBai(body)); on('PUT', 'contents/:id', ({ id, body }) => luuBai(body, id));
 on('DELETE', 'contents/:id', async ({ id }) => {
   const { d, x } = await baiCua(id); if (x.publications.some(p => p.status === 'publishing')) throw new Fail('Bài đang được đăng, bạn đợi một chút nhé.');
-  for (const p of x.publications) { const c = d.channels.find(k => k.id === p.channel_id); if (!p.external_id) continue; if (!c?.connection_id) throw new Fail('Hồ sơ này đã ngắt kết nối nên phần mềm không gỡ bài trên nền tảng được. Bạn kết nối lại rồi xóa nhé.'); await voi(c.connection_id, P(c.platform).scopes, t => P(c.platform).unpublish({ token: t, externalId: p.external_id })); }
+  for (const p of x.publications) { const c = d.channels.find(k => k.id === p.channel_id); if (!p.external_id) continue; if (!c?.connection_id) throw new Fail('Hồ sơ này đã ngắt kết nối nên phần mềm không gỡ bài trên nền tảng được. Bạn kết nối lại rồi xóa nhé.'); await voi(c.connection_id, P(c.platform).scopes, t => P(c.platform).unpublish({ channel: c, token: t, externalId: p.external_id })); }
   await kho.suaDN(d.id, d => { d.contents = d.contents.filter(c => c.id !== id); }); await donAnh();
 });
 const pubCua = id => tim(d => d.contents.some(c => c.publications.some(p => p.id === id)), 'Không tìm thấy bài này.');
@@ -184,13 +185,21 @@ on('POST', 'connect/:purpose', async ({ purpose, body }) => {
 on('GET', 'connections', async () => { const c = await kho.chung(), ds = await kho.tatCa('dn:'); return c.connections.filter(k => k.purpose !== 'backup').map(k => ({ ...k, status: gg.san(k.label, P(k.purpose).scopes) ? 'ok' : 'expired', channels: ds.flatMap(d => d.channels).filter(x => x.connection_id === k.id).length })); });
 on('DELETE', 'connections/:id', async ({ id }) => { for (const d of await kho.tatCa('dn:')) if (d.channels.some(c => c.connection_id === id)) await kho.suaDN(d.id, d => { for (const c of d.channels) if (c.connection_id === id) c.connection_id = null; }); await kho.suaChung(c => { const k = c.connections.find(k => k.id === id); c.connections = c.connections.filter(k => k.id !== id); if (k && !c.connections.some(x => x.label === k.label)) gg.quen(k.label); }); });
 const timKenh = async id => { const k = (await kho.chung()).connections.find(k => k.id === id); if (!k) throw new Fail('Không tìm thấy kết nối này.'); const p = P(k.purpose); return { p, found: await voi(id, p.scopes, t => p.listChannels(t)) }; };
-on('GET', 'connections/:id/channels', async ({ id }) => { const { p, found } = await timKenh(id), dung = new Set((await kho.tatCa('dn:')).flatMap(d => d.channels).filter(c => c.platform === p.id && c.connection_id).map(c => c.external_id)); return found.map(x => ({ ...x, used: dung.has(x.externalId) })); });
+const trung = (p, c, x) => c.platform === p.id && !!c.external_id && p.cungMot(c, { external_id: x.externalId, data: x.data });
+on('GET', 'connections/:id/channels', async ({ id }) => { 
+  const { p, found } = await timKenh(id), { connections } = await kho.chung(), dung = (await kho.tatCa('dn:')).filter(d => !d.is_sample).flatMap(d => d.channels).filter(c => c.platform === p.id && c.connection_id);
+  return found.map(({ data, ...x }) => { const c = dung.find(c => trung(p, c, { ...x, data })); return { ...x, used: !!c, by: c && c.connection_id !== id ? connections.find(k => k.id === c.connection_id)?.label : null }; });
+});
 on('POST', 'connections/:id/channels', async ({ id, body }) => {
   const { p, found } = await timKenh(id), ds = (await kho.tatCa('dn:')).filter(d => !d.is_sample), ids = [];
   for (const x of found.filter(x => body.items.includes(x.externalId))) {
-    const d = ds.find(d => d.channels.some(c => c.platform === p.id && c.external_id === x.externalId));
-    if (d) { ids.push(await kho.suaDN(d.id, d => { const c = d.channels.find(c => c.platform === p.id && c.external_id === x.externalId); c.connection_id = id; c.sync_error = null; return c.id; })); continue; }
-    const c = kenhMoi(p.id, { connection_id: id, external_id: x.externalId }), m = dnMoi(x.name, { topics: ['Giới thiệu doanh nghiệp', 'Giới thiệu một sản phẩm', 'Lịch nghỉ dịp lễ'] }, [c]); await kho.ghi('dn:' + m.id, m); ids.push(c.id);
+    const d = ds.find(d => d.channels.some(c => trung(p, c, x)));
+    if (d) {
+      // Hồ sơ đang thuộc tài khoản kết nối trước thì để nguyên. Đã ngắt thì tài khoản này nhận lại, dữ liệu cũ còn đủ.
+      const cid = await kho.suaDN(d.id, d => { const c = d.channels.find(c => trung(p, c, x)); if (c.connection_id && c.connection_id !== id) return null; Object.assign(c, { connection_id: id, external_id: x.externalId, sync_error: null }); return c.id; });
+      if (cid) ids.push(cid); continue;
+    }
+    const c = kenhMoi(p.id, { connection_id: id, external_id: x.externalId, data: x.data || {} }), m = dnMoi(x.name, { topics: ['Giới thiệu doanh nghiệp', 'Giới thiệu một sản phẩm', 'Lịch nghỉ dịp lễ'] }, [c]); await kho.ghi('dn:' + m.id, m); ids.push(c.id);
   }
   return { ids };
 });
@@ -221,13 +230,15 @@ on('POST', 'restore', async ({ body }) => {
   // Tài khoản đã kết nối trên máy này được giữ lại. Tài khoản có trong tệp được thêm vào, dùng tới thì bấm nối lại.
   for (const k of x.chung.connections) { const co = c.connections.find(o => o.purpose === k.purpose && o.label === k.label); if (co) doi.set(k.id, co.id); else if (k.purpose !== 'backup' && nenTang.some(p => p.id === k.purpose)) { c.connections = c.connections.filter(o => o.id !== k.id); c.connections.push(k); doi.set(k.id, k.id); } }
   for (const d of x.ds) for (const k of d.channels) k.connection_id = doi.get(k.connection_id) || null;
-  Object.assign(c, { app_name: x.chung.app_name, signature: x.chung.signature }); await kho.thayHet(c, x.ds);
+  Object.assign(c, { app_name: x.chung.app_name, signature: x.chung.signature }); await kho.thayHet(c, x.ds); await gop();
 });
 
-/** Việc làm lúc mở phần mềm: dọn bài bị ngắt giữa chừng, và sao lưu nếu đã quá một ngày mà phiên Google còn hạn. */
+const gop = async () => (await kho.suaNhieu((c, ds) => gopTrung(c, ds, P))).xoa.length;
+/** Việc làm lúc mở phần mềm: dọn bài bị ngắt giữa chừng, gộp hồ sơ bị lặp (trả về số bản đã gộp), và sao lưu nếu đã quá một ngày mà phiên Google còn hạn. */
 export async function khoiDong() {
   if (gg.daCai()) gg.nap().catch(() => {});
   for (const d of await kho.tatCa('dn:')) if (d.contents.some(c => c.publications.some(p => p.status === 'publishing' && !(p.giu > now(-3e5))))) await kho.suaDN(d.id, d => { for (const c of d.contents) for (const p of c.publications) if (p.status === 'publishing' && !(p.giu > now(-3e5))) Object.assign(p, { status: 'failed', error: 'Phần mềm bị đóng giữa chừng. Bài có thể đã lên, bạn kiểm tra trên nền tảng trước khi thử lại.' }); });
+  return gop();
 }
 export const tuSaoLuu = () => navigator.locks.request('ghim-viet-sao-luu', { ifAvailable: true }, async k => {
   const c = await kho.chung(); if (!k || !c.backup || c.backup.at > now(-24 * 36e5) || c.backup.thu > now(-36e5) || !(await kho.tatCa('dn:')).some(d => !d.is_sample)) return false;

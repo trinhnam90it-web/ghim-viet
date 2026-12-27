@@ -15,7 +15,8 @@ Không cần sửa cấu trúc dữ liệu hay các trang chung. Có bốn việ
 | `contentTypes` | Loại nội dung hỗ trợ: `post`, `product`, `service` |
 | `manualReason(content)` | Câu giải thích nếu phải đăng tay, hoặc `null` |
 | `validate(content, info)` | Ném `Fail` nếu nội dung chưa hợp lệ |
-| `listChannels(token)` | Danh sách `{externalId, name, note}` để người dùng chọn |
+| `listChannels(token)` | Danh sách `{externalId, name, note, data}` để người dùng chọn |
+| `cungMot(a, b)` | Hai kênh `{external_id, data}` có phải cùng một trang, hồ sơ không, kể cả khi lấy từ hai tài khoản. Trùng thì chỉ giữ của tài khoản kết nối trước |
 | `sync({channel, token, state, now})` | Làm một phần việc đồng bộ. Trả `{name, info, data, interactions, metrics, removeUnseenSince, note, state, more}`. `note` là câu báo cho người dùng khi chỉ lấy được một phần |
 | `reply`, `publish`, `unpublish` | Trả lời, đăng bài, gỡ bài. Lỗi mà bài có thể đã lên thì gắn `unsure: true`, phiên hỏng thì `hetPhien: true`, nền tảng chắc chắn từ chối thì `sai: true` |
 | `editable`, `updateInfo` | Các mục thông tin sửa được từ phần mềm |

@@ -78,10 +78,13 @@ export function googleMaps() {
       if (o.kind !== 'Ưu đãi' && CTA[o.cta] && CTA[o.cta] !== 'CALL' && !/^https?:\/\//.test(o.url || info.web || '')) throw new Fail(`Nút "${o.cta}" cần một đường link.`);
     },
 
+    /** Hai kênh có phải cùng một hồ sơ Maps không. Mã tài khoản đứng đầu external_id khác nhau theo từng Gmail, nên chỉ so mã hồ sơ, rồi tới link Maps. */
+    cungMot: (a, b) => loc(a) === loc(b) || !!a.data?.mapsLink && a.data.mapsLink === b.data?.mapsLink,
+
     async listChannels(token) {
       const accounts = await pages(token, host.acc + 'accounts?pageSize=20', 'accounts'), out = [];
       for (const a of accounts) for (const l of await pages(token, `${host.info}${a.name}/locations?pageSize=100&readMask=${READ}`, 'locations')) {
-        const p = profile(l); out.push({ externalId: `${a.name}/${l.name}`, name: p.name, note: p.info.addr });
+        const p = profile(l); out.push({ externalId: `${a.name}/${l.name}`, name: p.name, note: p.info.addr, data: p.data });
       }
       return [...new Map(out.map(x => [x.externalId.split('/locations/')[1], x])).values()];
     },
@@ -140,7 +143,8 @@ export function googleMaps() {
       if (r.state === 'REJECTED') throw new Fail('Google đã từ chối bài này. Bạn kiểm tra lại nội dung và ảnh.');
       return { externalId: r.name };
     },
-    async unpublish({ token, externalId }) { await call(token, host.v4 + externalId, 'DELETE'); },
+    // Bài có thể đã đăng bằng tài khoản khác cùng quản trị hồ sơ, nên ghép lại đường dẫn theo tài khoản đang dùng.
+    async unpublish({ channel, token, externalId }) { await call(token, `${host.v4}${channel.external_id}/localPosts/${externalId.split('/').pop()}`, 'DELETE'); },
 
     /** Sửa thông tin gốc trên Google. Chỉ các trường này; phần còn lại sửa trực tiếp trên Google Maps. */
     editable: ['desc', 'phone', 'web'],

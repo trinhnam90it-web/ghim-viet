@@ -42,5 +42,5 @@ document.fonts?.ready.then(() => { for (const u of UI) u.after?.(); });
 
 // Trang web không chạy nền được, nên mỗi khi phần mềm đang mở và phiên Google còn hạn thì xem đã tới lúc sao lưu chưa.
 const saoLuuNeuCan = () => tuSaoLuu().then(x => { if (x) { chung.resetOverview(); quanLy.quenSaoLuu(); } }).catch(console.error);
-try { await khoiDong(); await loadSession(); try { await openBiz(); } catch (e) { toast(e.message); } render(); saoLuuNeuCan(); setInterval(saoLuuNeuCan, 6e4); }
+try { const gop = await khoiDong(); await loadSession(); try { await openBiz(); } catch (e) { toast(e.message); } render(); if (gop) toast(`Đã gộp ${gop} hồ sơ bị trùng. Bài viết và dữ liệu vẫn còn đủ.`); saoLuuNeuCan(); setInterval(saoLuuNeuCan, 6e4); }
 catch (e) { console.error(e); $('#main').innerHTML = `<p class="load">${esc(e.message)}</p>`; }

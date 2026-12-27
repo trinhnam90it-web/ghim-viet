@@ -75,6 +75,27 @@ await thu('API đánh giá, bài đăng chưa mở: vẫn lấy phần còn lạ
   await q.nav('tong-quan');
   g.khoaV4 = false; await q.click('[data-a=syncall]'); await q.bao('Đã cập nhật xong'); c = (await q.kho('dn:'))[0].channels[0]; dung(c.interactions.length === 425 && !c.sync_error); await q.context().close();
 });
+await thu('hai Gmail cùng quản trị một map: chỉ nhận của Gmail kết nối trước, bản lặp cũ được gộp', async () => {
+  const q = await may(), ds = () => q.kho('dn:'), noi = async () => { await q.nav('ket-noi'); await q.click('main [data-a=connect]'); await q.waitForSelector('[data-ext]'); };
+  await noi(); await q.check('[data-ext$="/11"]'); await q.click('#dlg .go'); await q.bao('Đã thêm 1 hồ sơ');
+  g.who = 'hai@example.com'; await noi(); dung(await q.isDisabled('[data-ext$="/11"]')); await q.waitForSelector('text=Đã có từ chu@example.com'); await q.screenshot({ path: ANH + 'trung.jpg', type: 'jpeg' }); await q.check('[data-ext$="/33"]'); await q.click('#dlg .go'); await q.bao('Đã thêm 1 hồ sơ'); dung((await ds()).length === 2);
+  // Dựng lại tình trạng cũ: cùng hồ sơ 11 nhưng lấy từ hai Gmail, bản sau có bài, đối thủ, điểm và câu trả lời riêng.
+  await q.evaluate(() => new Promise(r => { const o = indexedDB.open('ghim-viet'); o.onsuccess = () => { const t = o.result.transaction('k', 'readwrite'), s = t.objectStore('k'), a = s.getAll(IDBKeyRange.bound('dn:', 'dn:z')), c = s.get('chung'); c.onsuccess = () => {
+    const d = structuredClone(a.result.find(d => d.channels[0].external_id.endsWith('/11'))), k = d.channels[0]; Object.assign(d, { id: 'ban-lap', name: '0 lặp', created_at: '2020-01-01T00:00:00.000Z' }); Object.assign(k, { id: 'kenh-lap', external_id: 'accounts/2/locations/11', connection_id: c.result.connections[1].id, scores: [{ day: '2026-01-01', total: 50 }] });
+    Object.assign(k.interactions.find(i => i.external_id === 'r0'), { reply: 'Trả lời ở bản lặp', replied_at: '2099-01-01T00:00:00.000Z' }); k.interactions.forEach(i => i.id += 'x');
+    d.contents = [{ id: 'bai-lap', type: 'post', title: '', body: 'Bài ở bản lặp', options: {}, media_id: null, created_at: '2026-01-01T00:00:00.000Z', publications: [{ id: 'pub-lap', channel_id: 'kenh-lap', status: 'published', published_at: '2026-01-01T00:00:00.000Z', external_id: 'accounts/2/locations/11/localPosts/p0', error: null }] }];
+    d.competitors = [{ id: 'dt-lap', platform: 'google-maps', data: { name: 'Đối thủ lặp' } }]; s.put(d, 'dn:ban-lap'); localStorage.setItem('ghim-viet-dn', 'ban-lap'); };
+    t.oncomplete = () => { o.result.close(); r(); }; }; }));
+  await q.reload(); await q.bao('Đã gộp 1 hồ sơ bị trùng'); let L = await ds(); const d = L.find(d => d.channels[0].external_id === 'accounts/1/locations/11'), k = d.channels[0], c = (await q.kho('chung'))[0];
+  dung(L.length === 2 && d.channels.length === 1 && c.connections.find(x => x.id === k.connection_id).label === 'chu@example.com', 'giữ sai bản');
+  dung(d.contents[0].body === 'Bài ở bản lặp' && d.contents[0].publications[0].channel_id === k.id && d.competitors.length === 1 && k.scores.length === 1 && k.interactions.length === 425 && k.interactions.find(i => i.external_id === 'r0').reply === 'Trả lời ở bản lặp', 'mất dữ liệu');
+  await q.reload(); await q.waitForSelector('text=Theo doanh nghiệp').catch(() => {}); dung((await ds()).length === 2 && !(await q.textContent('#toast')).includes('Đã gộp'));
+  // Xóa bài đăng từ Gmail kia thì gỡ bằng đường dẫn của tài khoản đang giữ.
+  g.go = null; g.who = 'chu@example.com'; await q.selectOption('#co', { label: 'Xưởng Thử Một' }); await q.nav('noi-dung'); await q.click('[data-a=delc]'); await q.click('[data-a=yes]'); await q.waitForFunction(() => !document.body.textContent.includes('Bài ở bản lặp')); dung(g.go === 'accounts/1/locations/11/localPosts/p0', g.go);
+  // Ngắt Gmail trước thì Gmail sau nhận lại được hồ sơ, dữ liệu cũ còn.
+  await q.nav('ket-noi'); await q.click('.line:has-text("chu@example.com") [data-a=unlink]'); await q.click('[data-a=yes]'); await q.waitForSelector('.line:has-text("chu@example.com")', { state: 'detached' }); g.who = 'hai@example.com'; await q.click('[data-a=choose]'); await q.check('[data-ext$="/11"]'); await q.click('#dlg .go'); await q.bao('Đã thêm 1 hồ sơ');
+  L = await ds(); dung(L.length === 2 && L.find(x => x.id === d.id).channels[0].external_id === 'accounts/2/locations/11'); g.who = 'chu@example.com'; await q.context().close();
+});
 await thu('nền tối', async () => { await p.emulateMedia({ colorScheme: 'dark' }); await p.nav('tuong-tac'); await p.chup('toi'); });
 await thu('không có lỗi ngầm nào', async () => { dung(!loi.length, loi.join('\n')); });
 await br.close(); srv.close(); console.log(hong ? `Hỏng ${hong}/${so} phần.` : `Đạt cả ${so} phần.`); process.exit(hong ? 1 : 0);
