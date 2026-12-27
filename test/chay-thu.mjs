@@ -66,6 +66,11 @@ await thu('tệp sao lưu bị sửa: lỗi thì giữ dữ liệu cũ, mã lạ
 });
 await thu('đóng trình duyệt lúc đang đăng: báo kiểm tra, không đăng lại', async () => { const n = g.posts.length, d = (await p.kho('dn:')).find(d => !d.is_sample && d.contents.length); await p.evaluate(id => new Promise(r => { const o = indexedDB.open('ghim-viet'); o.onsuccess = () => { const t = o.result.transaction('k', 'readwrite'), s = t.objectStore('k'), q = s.get('dn:' + id); q.onsuccess = () => { Object.assign(q.result.contents[0].publications[0], { status: 'publishing', giu: '2020-01-01T00:00:00.000Z' }); s.put(q.result, 'dn:' + id); }; t.oncomplete = () => { o.result.close(); r(); }; }; }), d.id); await p.nav('tong-quan'); await p.reload(); await p.waitForSelector('text=bị đóng giữa chừng'); dung(g.posts.length === n); });
 await thu('ngắt kết nối: dữ liệu còn, đăng thì báo làm tay', async () => { await p.nav('ket-noi'); await bam('[data-a=unlink]'); await bam('[data-a=yes]'); await p.waitForSelector('text=Chưa có tài khoản nào'); dung((await p.kho('dn:')).every(d => d.channels.every(c => !c.connection_id)) && (await p.kho('dn:')).length === 4); });
+await thu('API đánh giá chưa mở: vẫn lấy thông tin và số liệu, có ghi chú; mở rồi thì lấy đủ', async () => {
+  const q = await may(); g.khoaV4 = true; await q.nav('ket-noi'); await q.click('main [data-a=connect]'); await q.waitForSelector('[data-ext]'); await q.check('[data-ext$="/11"]'); await q.click('#dlg .go'); await q.bao('Đã thêm 1 hồ sơ');
+  let c = (await q.kho('dn:'))[0].channels[0]; dung(c.synced_at && Object.keys(c.metrics.calls).length > 500 && !c.interactions.length); await q.nav('tong-quan'); await q.waitForSelector('text=Google chưa mở phần đánh giá');
+  g.khoaV4 = false; await q.click('[data-a=syncall]'); await q.bao('Đã cập nhật xong'); c = (await q.kho('dn:'))[0].channels[0]; dung(c.interactions.length === 425 && !c.sync_error); await q.context().close();
+});
 await thu('nền tối', async () => { await p.emulateMedia({ colorScheme: 'dark' }); await p.nav('tuong-tac'); await p.chup('toi'); });
 await thu('không có lỗi ngầm nào', async () => { dung(!loi.length, loi.join('\n')); });
 await br.close(); srv.close(); console.log(hong ? `Hỏng ${hong}/${so} phần.` : `Đạt cả ${so} phần.`); process.exit(hong ? 1 : 0);

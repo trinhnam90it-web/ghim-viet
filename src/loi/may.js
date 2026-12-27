@@ -98,7 +98,7 @@ on('POST', 'channels/:id/sync', ({ id }) => navigator.locks.request('ghim-viet-d
       }
       c.interactions = [...cu.values()]; if (r.removeUnseenSince) c.interactions = c.interactions.filter(i => i.thay >= r.removeUnseenSince);
       for (const m of r.metrics || []) (c.metrics[m.metric] ??= {})[m.day] = m.value;
-      Object.assign(c.data, r.data); c.sync_state = r.state || {}; c.sync_error = null; if (!r.more) c.synced_at = at;
+      Object.assign(c.data, r.data); c.sync_state = r.state || {}; c.sync_error = r.note || null; if (!r.more) c.synced_at = at;
     });
     return { more: !!r.more };
   } catch (e) {

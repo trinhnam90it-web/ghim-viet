@@ -20,7 +20,7 @@ export function googleMaps() {
     const m = j.error?.message || 'mã lỗi ' + r.status;
     if (r.status === 429) throw new Fail(/quota/i.test(m) ? 'Google báo hết hạn mức API. Nếu đây là lần đầu, có thể đơn xin quyền chưa được duyệt.' : 'Google đang giới hạn tốc độ, bạn thử lại sau ít phút.');
     if (r.status === 401) throw new Fail('Phiên Google đã hết, bạn kết nối lại nhé.', { hetPhien: true });
-    if (r.status === 403) throw new Fail(/has not been used|disabled/i.test(m) ? 'API của Google chưa được bật cho dự án này, hoặc đơn xin quyền chưa được duyệt.' : 'Google chưa cho phép: ' + m);
+    if (r.status === 403) throw new Fail(/has not been used|disabled/i.test(m) ? 'API của Google chưa được bật cho dự án này, hoặc đơn xin quyền chưa được duyệt.' : 'Google chưa cho phép: ' + m, { chuaBat: /has not been used|disabled/i.test(m) });
     throw Object.assign(new Fail('Google báo lỗi: ' + m), { unsure: r.status >= 500 && method !== 'GET', sai: r.status === 400 });
   }
   async function pages(token, url, key, max = 10) {
@@ -49,6 +49,8 @@ export function googleMaps() {
       data: { reviewLink: l.metadata?.newReviewUri || '', mapsLink: l.metadata?.mapsUri || '' }
     };
   }
+  // Đánh giá, bài đăng, ảnh nằm ở một API riêng (Google My Business API). API đó chưa mở thì vẫn lấy phần còn lại và ghi chú cho người dùng.
+  const CHUA_MO = 'Google chưa mở phần đánh giá và bài đăng cho phần mềm. Thông tin hồ sơ và số liệu vẫn cập nhật được.', neuMo = p => p.catch(e => { if (!e.chuaBat) throw e; return null; });
   const loc = c => 'locations/' + c.external_id.split('/locations/')[1];
 
   return {
@@ -89,9 +91,9 @@ export function googleMaps() {
       const base = host.v4 + channel.external_id, out = {}, first = !channel.synced_at;
       let st = { ...s };
       if (!st.step) {
-        const [l, media, posts] = await Promise.all([call(token, `${host.info}${loc(channel)}?readMask=${READ}`), call(token, base + '/media?pageSize=1'), call(token, base + '/localPosts?pageSize=100')]);
+        const [l, media, posts] = await Promise.all([call(token, `${host.info}${loc(channel)}?readMask=${READ}`), neuMo(call(token, base + '/media?pageSize=1')), neuMo(call(token, base + '/localPosts?pageSize=100'))]);
         const p = profile(l);
-        Object.assign(out, { name: p.name, info: p.info, data: { ...p.data, photos: media.totalMediaItemCount ?? 0, posts: (posts.localPosts || []).filter(x => x.state !== 'REJECTED').map(x => x.createTime) } });
+        Object.assign(out, { name: p.name, info: p.info, data: { ...p.data, ...(media && { photos: media.totalMediaItemCount ?? 0 }), ...(posts && { posts: (posts.localPosts || []).filter(x => x.state !== 'REJECTED').map(x => x.createTime) }) } });
         st = { fullAt: st.fullAt, since: channel.synced_at, step: 'metrics' };
         if (first) return { ...out, state: st, more: true };
       }
@@ -111,7 +113,8 @@ export function googleMaps() {
       // Google trả đánh giá theo thứ tự cập nhật mới nhất trước.
       out.interactions = [];
       for (let i = 0; i < 4; i++) {
-        const j = await call(token, base + '/reviews?pageSize=50' + (st.page ? '&pageToken=' + encodeURIComponent(st.page) : '')), L = j.reviews || [];
+        const j = await neuMo(call(token, base + '/reviews?pageSize=50' + (st.page ? '&pageToken=' + encodeURIComponent(st.page) : ''))); if (!j) return { ...out, note: CHUA_MO, state: {}, more: false };
+        const L = j.reviews || [];
         out.interactions.push(...L.map(r => ({ external_id: r.reviewId, kind: 'review', author: r.reviewer?.displayName || 'Khách ẩn danh', rating: STAR[r.starRating] || null, body: r.comment || '', created_at: new Date(r.createTime).toISOString(), reply: r.reviewReply?.comment || '', replied_at: r.reviewReply?.updateTime ? new Date(r.reviewReply.updateTime).toISOString() : null })));
         st.page = j.nextPageToken;
         const old = !st.full && L.length && Date.parse(L.at(-1).updateTime || L.at(-1).createTime) < Date.parse(st.since) - 2 * 864e5;
