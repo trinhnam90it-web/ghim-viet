@@ -9,16 +9,16 @@ const V = { ...chung.pages, ...quanLy.pages, ...Object.assign({}, ...UI.map(u =>
 const group = k => Object.assign({}, chung[k], quanLy[k], ...UI.map(u => u[k]));
 const A = { ...baseActions, go: v => go(v), more, ...group('actions') }, C = { co: async v => { await openBiz(v); }, ...group('changes') }, I = group('inputs'), F = group('files'), FORM = group('forms');
 
-const main = [['tong-quan', 'Tổng quan', 'home'], ['noi-dung', 'Nội dung', 'pen'], ['tuong-tac', 'Đánh giá', 'star']];
+const main = [['tong-quan', 'Tổng quan', 'home'], ['noi-dung', 'Nội dung', 'pen'], ['tuong-tac', 'Đánh giá', 'star']], nhatKy = ['nhat-ky', 'Nhật ký', 'log'];
 const admin = () => [['doanh-nghiep', 'Doanh nghiệp', 'shop'], ['ket-noi', 'Nền tảng & kết nối', 'plug'], ['sao-luu', 'Sao lưu', 'save'], ['cai-dat', 'Cài đặt', 'set']];
 const page = () => { const p = location.hash.slice(1).split('?')[0]; return Object.hasOwn(V, p) ? p : 'tong-quan'; };
 const btn = ([k, t, i]) => { const cur = page() === 'soan' ? 'noi-dung' : page(), n = k === 'tuong-tac' ? chung.waitCount() : 0; return `<button data-a="go" data-v="${k}"${k === cur ? ' aria-current="page"' : ''}>${ic(i)}${t}${n ? `<b aria-label="${n} chưa trả lời">${n}</b>` : ''}</button>`; };
 const plat = u => `<h4>${esc(u.name)}</h4>` + u.pages.map(p => btn([p.id, p.title, p.icon])).join('');
 
-function more(what) { dlg(`<nav id="more">${what === 'nt' ? UI.map(plat).join('') : admin().map(btn).join('')}</nav><button data-a="close">Đóng</button>`); }
+function more(what) { dlg(`<nav id="more">${what === 'nt' ? UI.map(plat).join('') : [nhatKy, ...admin()].map(btn).join('')}</nav><button data-a="close">Đóng</button>`); }
 function menu() {
-  const p = page(), inP = UI.some(u => u.pages.some(x => x.id === p)), inA = admin().some(x => x[0] === p);
-  $('#side').innerHTML = `<div class="brand">${logo}<span>${esc(S.workspace.app_name)}</span></div><nav aria-label="Menu chính">${main.map(btn).join('')}${UI.map(plat).join('')}</nav><div class="gap"></div><nav aria-label="Quản lý">${admin().map(btn).join('')}</nav>`;
+  const p = page(), inP = UI.some(u => u.pages.some(x => x.id === p)), inA = [nhatKy, ...admin()].some(x => x[0] === p);
+  $('#side').innerHTML = `<div class="brand">${logo}<span>${esc(S.workspace.app_name)}</span></div><nav aria-label="Menu chính">${[...main, nhatKy].map(btn).join('')}${UI.map(plat).join('')}</nav><div class="gap"></div><nav aria-label="Quản lý">${admin().map(btn).join('')}</nav>`;
   $('#tabs').innerHTML = main.map(btn).join('') + `<button data-a="more" data-v="nt"${inP ? ' aria-current="page"' : ''}>${ic('pin')}Nền tảng</button><button data-a="more" data-v="ql"${inA ? ' aria-current="page"' : ''}>${ic('more')}Thêm</button>`;
 }
 function render() {
@@ -33,12 +33,22 @@ const run = async f => { try { await f(); } catch (e) { console.error(e); toast(
 addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) run(() => A[b.dataset.a](b.dataset.v, b)); else if (e.target === $('#dlg')) closeDlg(); });
 addEventListener('change', e => run(async () => {
   const t = e.target, d = t.dataset;
-  if (d.c) { await C[d.c](t.value); render(); } else if (d.f) { if (t.files[0]) { const f = t.files[0]; t.value = ''; await F[d.f](f); render(); } } else chung.onField(t);
+  if (d.c) { await C[d.c](t.value); render(); } else if (d.f) { if (t.files[0]) { const f = t.multiple ? [...t.files] : t.files[0]; t.value = ''; await F[d.f](f); render(); } } else chung.onField(t);
 }));
 addEventListener('input', e => { const t = e.target, d = t.dataset; if (d.i) I[d.i](t.value); else if (d.d || t.id === 'paste') chung.onField(t); });
 addEventListener('submit', e => { e.preventDefault(); const f = e.target; run(() => FORM[f.dataset.form](id => $('#' + id).value.trim(), e.submitter, f)); });
-addEventListener('hashchange', () => { if (page() === 'tong-quan') chung.resetOverview(); render(); scrollTo(0, 0); });
+addEventListener('hashchange', () => { if (page() === 'nhat-ky') chung.quenNhatKy(); if (page() === 'tong-quan') chung.resetOverview(); render(); scrollTo(0, 0); });
 document.fonts?.ready.then(() => { for (const u of UI) u.after?.(); });
+
+// Phần mềm hay được để mở cả ngày, nên thỉnh thoảng xem trang đã có bản mới chưa và mời tải lại.
+const BAN = import.meta.url.split('v=')[1]; let xemBan = Date.now();
+async function coBanMoi() {
+  if (!BAN || $('#moi') || Date.now() - xemBan < 6e5) return; xemBan = Date.now();
+  const v = /app\.js\?v=(\w+)/.exec(await (await fetch('./index.html?' + xemBan, { cache: 'no-store' })).text())?.[1];
+  if (v && v !== BAN) document.body.insertAdjacentHTML('beforeend', '<div id="moi" role="status"><span>Phần mềm có bản mới.</span><button data-a="taiban">Tải lại</button></div>');
+}
+A.taiban = () => location.reload();
+for (const e of ['visibilitychange', 'hashchange']) addEventListener(e, () => { if (!document.hidden) coBanMoi().catch(() => {}); });
 
 // Trang web không chạy nền được, nên mỗi khi phần mềm đang mở và phiên Google còn hạn thì xem đã tới lúc sao lưu chưa.
 const saoLuuNeuCan = () => tuSaoLuu().then(x => { if (x) { chung.resetOverview(); quanLy.quenSaoLuu(); } }).catch(console.error);

@@ -1,6 +1,8 @@
 // Gộp các doanh nghiệp bị lặp: hai tài khoản cùng quản trị một hồ sơ thì chỉ giữ hồ sơ của tài khoản kết nối trước.
 // Mọi thứ người dùng đã làm ở bản bị bỏ (bài viết, đối thủ, điểm, câu trả lời, chủ đề) được chuyển sang bản giữ lại.
 
+import { nhatKy } from './nhat-ky.js';
+
 const them = (a, b, khoa) => { const co = new Set(a.map(khoa)); return [...a, ...b.filter(x => !co.has(khoa(x)))]; };
 
 function gopKenh(a, b) {
@@ -28,6 +30,7 @@ export function gopTrung(chung, ds, nenTang) {
     gopKenh(t.c, c);
     for (const n of d.contents) for (const p of n.publications) if (p.channel_id === c.id) p.channel_id = t.c.id;
     t.d.channels.push(...d.channels.filter(x => x !== c)); // kênh nền tảng khác của bản bị bỏ
+    t.d.nhat_ky = [...nhatKy(t.d), ...nhatKy(d).map(m => ({ ...m, channel_id: m.channel_id === c.id ? t.c.id : m.channel_id }))].sort((a, b) => b.at.localeCompare(a.at));
     t.d.contents.push(...d.contents);
     t.d.competitors = them(t.d.competitors, d.competitors, x => x.platform + '|' + x.data.name.trim().toLowerCase());
     t.d.info.topics = [...new Set([...(t.d.info.topics || []), ...(d.info.topics || [])])].slice(0, 12);

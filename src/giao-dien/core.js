@@ -1,6 +1,8 @@
 // Công cụ chung của giao diện: trạng thái, hộp thoại, định dạng. Không chứa gì riêng của một nền tảng.
 import { goi, anh } from '../loi/may.js';
 import { datCachHoi } from '../loi/google.js';
+import { anhCua } from '../loi/chung.js';
+export { anhCua };
 
 export const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -15,7 +17,7 @@ export const stars = n => n ? `<span class="st" role="img" aria-label="${n} sao"
 export const opts = (a, v) => a.map(o => { const [k, t] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(k)}"${String(k) === String(v) ? ' selected' : ''}>${esc(t)}</option>`; }).join('');
 export const field = (id, l, v, x = '') => `<label>${l}<input id="${id}" value="${esc(v)}" ${x}></label>`;
 export const empty = t => `<p class="rep">${t}</p>`;
-const P = { home: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z', star: 'm12 4 2.5 5.2 5.7.8-4.1 4 1 5.7L12 17l-5.1 2.7 1-5.7-4.1-4 5.7-.8z', pen: 'M5 19h3L19 8l-3-3L5 16zM14 7l3 3', score: 'M4 19V5M4 19h16M8 15l4-5 3 3 5-7', bars: 'M5 19v-7M10 19V6M15 19v-9M20 19V9', vs: 'M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19c0-3 2-5 5-5s5 2 5 5M16 11a2.5 2.5 0 1 0 0-5M16 14c3 0 5 2 5 5', qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2', shop: 'M4 10v10h16V10M3 10l2-6h14l2 6zM9 20v-6h6v6', plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4', save: 'M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9a4.500 4.500 0 0 1 0 9M12 21v-8M9 16l3-3 3 3', set: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', people: 'M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM3 20c0-3.500 2.500-6 6-6s6 2.500 6 6M16 5a3 3 0 0 1 0 6M18 14c2 1 3 3 3 6', pin: 'M12 21c5-6 7-9 7-12a7 7 0 0 0-14 0c0 3 2 6 7 12zM12 11.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z', more: 'M4.500 12h1M11.500 12h1M18.500 12h1' };
+const P = { home: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z', star: 'm12 4 2.5 5.2 5.7.8-4.1 4 1 5.7L12 17l-5.1 2.7 1-5.7-4.1-4 5.7-.8z', pen: 'M5 19h3L19 8l-3-3L5 16zM14 7l3 3', score: 'M4 19V5M4 19h16M8 15l4-5 3 3 5-7', bars: 'M5 19v-7M10 19V6M15 19v-9M20 19V9', vs: 'M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19c0-3 2-5 5-5s5 2 5 5M16 11a2.5 2.5 0 1 0 0-5M16 14c3 0 5 2 5 5', qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2', shop: 'M4 10v10h16V10M3 10l2-6h14l2 6zM9 20v-6h6v6', plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4', save: 'M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9a4.500 4.500 0 0 1 0 9M12 21v-8M9 16l3-3 3 3', set: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', people: 'M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM3 20c0-3.500 2.500-6 6-6s6 2.500 6 6M16 5a3 3 0 0 1 0 6M18 14c2 1 3 3 3 6', pin: 'M12 21c5-6 7-9 7-12a7 7 0 0 0-14 0c0 3 2 6 7 12zM12 11.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z', log: 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h4', more: 'M4.500 12h1M11.500 12h1M18.500 12h1' };
 export const ic = k => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[k]}"/></svg>`;
 export const logo = '<svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#cf3518"/><path d="M20 33c6-7 9-11 9-16a9 9 0 0 0-18 0c0 5 3 9 9 16z" fill="#fff"/><path d="m15.500 17 3.400 3.400 6-6.400" fill="none" stroke="#4d1239" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
@@ -32,7 +34,7 @@ export async function openBiz(id) {
   id = S.businesses.find(b => b.id === (id || recall('dn')))?.id || S.businesses[0]?.id;
   if (!id) { B = null; return; }
   const d = await api(`businesses/${id}/data`), hinh = {};
-  await Promise.all([...new Set(d.contents.map(c => c.media_id).filter(Boolean))].map(async m => { const b = B?.hinh[m] || await anh(m).then(b => b && URL.createObjectURL(b)); if (b) hinh[m] = b; }));
+  await Promise.all([...new Set(d.contents.flatMap(anhCua))].map(async m => { const b = B?.hinh[m] || await anh(m).then(b => b && URL.createObjectURL(b)); if (b) hinh[m] = b; }));
   for (const [m, u] of Object.entries(B?.hinh || {})) if (!hinh[m]) URL.revokeObjectURL(u);
   for (const i of d.interactions) i.date = new Date(i.created_at);
   B = { ...d, id, hinh, name: d.business.name, info: { cat: '', cats2: [], addr: '', phone: '', web: '', hours: '', desc: '', topics: [], ...d.business.info }, sample: d.business.is_sample };

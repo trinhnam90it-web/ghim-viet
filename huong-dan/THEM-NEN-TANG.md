@@ -18,8 +18,9 @@ Không cần sửa cấu trúc dữ liệu hay các trang chung. Có bốn việ
 | `listChannels(token)` | Danh sách `{externalId, name, note, data}` để người dùng chọn |
 | `cungMot(a, b)` | Hai kênh `{external_id, data}` có phải cùng một trang, hồ sơ không, kể cả khi lấy từ hai tài khoản. Trùng thì chỉ giữ của tài khoản kết nối trước |
 | `sync({channel, token, state, now})` | Làm một phần việc đồng bộ. Trả `{name, info, data, interactions, metrics, removeUnseenSince, note, state, more}`. `note` là câu báo cho người dùng khi chỉ lấy được một phần |
-| `reply`, `publish`, `unpublish` | Trả lời, đăng bài, gỡ bài. Lỗi mà bài có thể đã lên thì gắn `unsure: true`, phiên hỏng thì `hetPhien: true`, nền tảng chắc chắn từ chối thì `sai: true` |
-| `themAnh({channel, token, mediaUrl})` | Thêm một ảnh vào hồ sơ, trang (không bắt buộc) |
+| `reply`, `publish`, `unpublish` | Trả lời (trả `{ref, link}`), đăng bài (nhận `mediaUrls`, trả `{externalId, link, tt, ghi}`), gỡ bài. Lỗi mà bài có thể đã lên thì gắn `unsure: true`, phiên hỏng thì `hetPhien: true`, nền tảng chắc chắn từ chối thì `sai: true` |
+| `themTep({channel, token, tep})` | Thêm một ảnh hoặc video vào hồ sơ, trang, trả `{ref, link}` (không bắt buộc) |
+| `linkXem(channel)`, `kiemTra({channel, token, muc})` | Link để người dùng mở xem, và hỏi nền tảng xem một dòng nhật ký đã hiện chưa, trả `{tt, link, ghi}`. Nghĩa của `tt` ở `src/loi/nhat-ky.js` |
 | `viec` | Các việc riêng của nền tảng, gọi qua `channels/<id>/viec/<tên>`. Trả `{ra, luu: {info, data}}` (không bắt buộc) |
 | `editable`, `updateInfo` | Các mục thông tin sửa được từ phần mềm |
 

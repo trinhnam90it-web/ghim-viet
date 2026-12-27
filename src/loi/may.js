@@ -1,6 +1,7 @@
 // Bộ máy của phần mềm, chạy ngay trong trình duyệt. Giao diện gọi goi('đường dẫn', 'cách gọi', dữ liệu).
 // Phần này chỉ gọi hợp đồng của nền tảng, không biết nền tảng nào cụ thể.
-import { Fail, now, newId, DRIVE } from './chung.js';
+import { Fail, now, newId, DRIVE, anhCua } from './chung.js';
+import * as nk from './nhat-ky.js';
 import * as kho from './kho.js';
 import * as gg from './google.js';
 import * as drive from './drive.js';
@@ -54,13 +55,13 @@ on('GET', 'overview', async () => {
 /* Doanh nghiệp và kênh */
 const infoOf = b => ({ cat: str(b.cat, 100, 'danh mục'), cats2: list(b.cats2, 9, 100, 'danh mục phụ'), addr: str(b.addr, 300, 'địa chỉ'), phone: str(b.phone, 40, 'số điện thoại'), web: str(b.web, 300, 'website'), hours: str(b.hours, 1000, 'giờ mở cửa'), holiday: !!b.holiday, desc: str(b.desc, 750, 'mô tả'), topics: list(b.topics, 12, 80, 'chủ đề') });
 const kenhMoi = (platform, o) => ({ id: newId(), platform, connection_id: null, external_id: null, data: {}, sync_state: {}, synced_at: null, sync_error: null, metrics: {}, interactions: [], scores: [], ...o });
-const dnMoi = (name, info, channels) => ({ id: newId(), name, info, is_sample: false, created_at: now(), channels, contents: [], competitors: [] });
+const dnMoi = (name, info, channels) => ({ id: newId(), name, info, is_sample: false, created_at: now(), channels, contents: [], competitors: [], nhat_ky: [] });
 on('POST', 'businesses', async ({ body }) => { const d = dnMoi(str(body.name, 120, 'tên doanh nghiệp', true), infoOf(body), nenTang.map(p => kenhMoi(p.id))); await kho.ghi('dn:' + d.id, d); return { id: d.id }; });
 on('PUT', 'businesses/:id', async ({ id, body }) => {
   const d = await dn(id), next = infoOf(body), noi = d.channels.filter(c => c.connection_id);
   if (!noi.length) { const name = str(body.name, 120, 'tên doanh nghiệp', true); return kho.suaDN(id, d => { d.name = name; Object.assign(d.info, next); }); }
   const giu = { topics: next.topics }; // hồ sơ đã kết nối: nền tảng là bản gốc, chỉ sửa được các mục nền tảng cho phép
-  for (const c of noi) { const p = P(c.platform), ch = {}; for (const k of p.editable || []) if (next[k] !== (d.info[k] || '')) ch[k] = giu[k] = next[k]; if (Object.keys(ch).length) await voi(c.connection_id, p.scopes, t => p.updateInfo({ channel: c, token: t, changes: ch })); }
+  for (const c of noi) { const p = P(c.platform), ch = {}; for (const k of p.editable || []) if (next[k] !== (d.info[k] || '')) ch[k] = giu[k] = next[k]; if (Object.keys(ch).length) await voi(c.connection_id, p.scopes, t => p.updateInfo({ channel: c, token: t, changes: ch })), await nk.ghi(id, { loai: 'thong-tin', ten: Object.keys(ch).map(k => ({ desc: 'Mô tả', phone: 'Số điện thoại', web: 'Website' })[k] || k).join(', '), channel_id: c.id, link: p.linkXem(c) }); }
   await kho.suaDN(id, d => { Object.assign(d.info, giu); });
 });
 on('DELETE', 'businesses/:id', async ({ id }) => { await kho.xoa('dn:' + id); await donAnh(); });
@@ -110,28 +111,32 @@ on('POST', 'channels/:id/sync', ({ id }) => navigator.locks.request('ghim-viet-d
 
 on('POST', 'interactions/:id/reply', async ({ id, body }) => {
   const text = str(body.text, 4000, 'câu trả lời', true), { d, x: { c, i } } = await tim(d => { for (const c of d.channels) { const i = c.interactions.find(i => i.id === id); if (i) return { c, i }; } }, 'Không tìm thấy đánh giá này.');
-  const p = P(c.platform); if (!d.is_sample) await voi(c.connection_id, p.scopes, t => p.reply({ channel: c, token: t, interaction: i, text }));
+  const p = P(c.platform); let gui; if (!d.is_sample) gui = await voi(c.connection_id, p.scopes, t => p.reply({ channel: c, token: t, interaction: i, text }));
   await kho.suaDN(d.id, d => { for (const c of d.channels) for (const i of c.interactions) if (i.id === id) { i.reply = text; i.replied_at = now(); } });
+  if (gui) await nk.ghi(d.id, { loai: 'tra-loi', ten: `${i.author}: ${text}`.slice(0, 200), channel_id: c.id, ...gui });
 });
 
 /* Nội dung */
 const suaPub = (dnId, id, fn) => kho.suaDN(dnId, d => { for (const c of d.contents) for (const p of c.publications) if (p.id === id) return fn(p, c, d); throw new Fail('Không tìm thấy bài này.'); });
-/** Đưa ảnh lên Drive của người dùng rồi gọi fn với link công khai. Chỉ thử dạng link khác khi nền tảng chắc chắn chưa nhận ảnh. */
-async function quaLink(ch, ten, anh, fn) {
-  const links = await voi(ch.connection_id, [DRIVE], async t => drive.anhCongKhai(t, await drive.thuMuc(t, 'anh', 'Ghim Việt - ảnh đăng bài'), ten, anh));
-  for (const [i, u] of links.entries()) { try { return await fn(u); } catch (e) { if (!e.sai || i === links.length - 1) throw e; } }
+/** Đưa các ảnh lên Drive của người dùng rồi gọi fn với link công khai của chúng. Chỉ thử dạng link khác khi nền tảng chắc chắn chưa nhận. */
+async function quaLink(ch, tep, fn) {
+  const links = await voi(ch.connection_id, [DRIVE], async t => { const f = await drive.thuMuc(t, 'anh', 'Ghim Việt - ảnh đăng bài'), L = []; for (const x of tep) L.push(await drive.anhCongKhai(t, f, x.ten, x.anh)); return L; });
+  for (const i of links[0].keys()) { try { return await fn(links.map(l => l[i])); } catch (e) { if (!e.sai || i === links[0].length - 1) throw e; } }
 }
 const kenhNoi = async id => { const { d, x: c } = await kenhCua(id); if (d.is_sample) throw new Fail('Doanh nghiệp mẫu không gửi gì lên Google được.'); if (!c.connection_id) throw new Fail('Hồ sơ này chưa kết nối tài khoản.'); return { d, c, p: P(c.platform) }; };
-on('POST', 'channels/:id/photos', async ({ id, body }) => {
-  const { d, c, p } = await kenhNoi(id); if (!p.themAnh) throw new Fail('Nền tảng này chưa thêm ảnh từ phần mềm được.');
-  await quaLink(c, newId() + '.jpg', body, mediaUrl => voi(c.connection_id, p.scopes, t => p.themAnh({ channel: c, token: t, mediaUrl })));
-  await kho.suaDN(d.id, d => { const k = d.channels.find(k => k.id === id); k.data.photos = (k.data.photos || 0) + 1; });
+/** Thêm một ảnh hoặc video vào hồ sơ. body là tệp, ten là tên tệp. */
+on('POST', 'channels/:id/media/:ten', async ({ id, ten, body }) => {
+  const { d, c, p } = await kenhNoi(id), video = body.type.startsWith('video/'); if (!p.themTep) throw new Fail('Nền tảng này chưa thêm ảnh, video từ phần mềm được.');
+  const m = { loai: video ? 'video' : 'anh', ten: decodeURIComponent(ten).slice(0, 100), channel_id: id };
+  let r; try { r = await voi(c.connection_id, p.scopes, t => p.themTep({ channel: c, token: t, tep: body })); } catch (e) { await nk.ghi(d.id, { ...m, tt: 'loi', ghi: e.message }); throw e; }
+  await kho.suaDN(d.id, d => { const k = d.channels.find(k => k.id === id); k.data.photos = (k.data.photos || 0) + 1; }); await nk.ghi(d.id, { ...m, ...r });
 });
 /** Việc riêng của từng nền tảng, khai trong mục viec của phần nối. */
 on('POST', 'channels/:id/viec/:ten', async ({ id, ten, body }) => {
   const { d, c, p } = await kenhNoi(id); if (!Object.hasOwn(p.viec || {}, ten)) throw new Fail('Nền tảng này không có việc đó.');
   const r = await voi(c.connection_id, p.scopes, t => p.viec[ten]({ channel: c, token: t, info: d.info, body }));
   if (r.luu) await kho.suaDN(d.id, d => { Object.assign(d.info, r.luu.info); Object.assign(d.channels.find(k => k.id === id).data, r.luu.data); });
+  if (r.nhat) await nk.ghi(d.id, { ...r.nhat, ten: r.nhat.ten.slice(0, 200), channel_id: id, link: p.linkXem(c) });
   return r.ra;
 });
 
@@ -142,22 +147,22 @@ async function dang(dnId, id) {
   if (d.is_sample) return xong('published');
   const why = p.manualReason(c); if (why) return xong('manual', why);
   if (!ch.connection_id) return xong('manual', 'Kênh này chưa kết nối tài khoản nên bạn cần đăng tay.');
+  const m = { loai: c.type === 'service' ? 'dich-vu' : 'bai', ten: c.title || c.body.slice(0, 80), channel_id: ch.id };
   try {
-    p.validate(c, d.info); const gui = async mediaUrl => (await voi(ch.connection_id, p.scopes, t => p.publish({ channel: ch, token: t, content: c, info: d.info, mediaUrl }))).externalId;
-    if (c.media_id && c.type === 'post') {
-      const anh = await kho.doc('anh:' + c.media_id); if (!anh) throw new Fail('Ảnh của bài không có trên máy này. Bạn bấm Sửa để chọn lại ảnh.');
-      return await xong('published', null, await quaLink(ch, c.media_id + '.jpg', anh, gui));
-    }
-    return await xong('published', null, await gui(null));
+    p.validate(c, d.info); const gui = mediaUrls => voi(ch.connection_id, p.scopes, t => p.publish({ channel: ch, token: t, content: c, info: d.info, mediaUrls })), ids = c.type === 'post' ? anhCua(c) : [], tep = [];
+    for (const id of ids) { const anh = await kho.doc('anh:' + id); if (!anh) throw new Fail('Ảnh của bài không có trên máy này. Bạn bấm Sửa để chọn lại ảnh.'); tep.push({ ten: id + '.jpg', anh }); }
+    const r = tep.length ? await quaLink(ch, tep, gui) : await gui([]), x = await xong('published', null, r.externalId);
+    await nk.ghi(dnId, { ...m, ref: r.externalId, link: r.link || '', tt: r.tt || 'cho', ghi: r.ghi || '' }); return x;
   } catch (e) {
     if (!(e instanceof Fail)) console.error('Đăng bài', e);
-    return xong('failed', (e instanceof Fail ? e.message : 'Lỗi không xác định.') + (e.unsure ? ' Bài có thể đã lên, bạn kiểm tra trên nền tảng trước khi thử lại.' : ''));
+    const loi = (e instanceof Fail ? e.message : 'Lỗi không xác định.') + (e.unsure ? ' Bài có thể đã lên, bạn kiểm tra trên nền tảng trước khi thử lại.' : '');
+    await nk.ghi(dnId, { ...m, tt: 'loi', ghi: loi, link: p.linkXem?.(ch) || '' }); return xong('failed', loi);
   }
 }
 async function luuBai(body, id) {
   const cu = id && await baiCua(id), dnId = cu ? cu.d.id : String(body.business_id), d = cu ? cu.d : await dn(dnId), o = body.options || {};
   if (!TYPES.includes(body.type)) throw new Fail('Loại nội dung không đúng.');
-  const c = { id: id || newId(), type: body.type, title: str(body.title, 120, 'tiêu đề'), body: str(body.body, 5000, 'nội dung'), options: { kind: str(o.kind, 30, 'kiểu bài'), cta: str(o.cta, 30, 'nút'), url: str(o.url, 500, 'link'), coupon: str(o.coupon, 58, 'mã giảm giá'), start: str(o.start, 10, 'ngày'), end: str(o.end, 10, 'ngày'), price: Math.round(num(o.price, 1e12)) }, media_id: body.media_id || null, created_at: cu ? cu.x.created_at : now() };
+  const c = { id: id || newId(), type: body.type, title: str(body.title, 120, 'tiêu đề'), body: str(body.body, 5000, 'nội dung'), options: { kind: str(o.kind, 30, 'kiểu bài'), cta: str(o.cta, 30, 'nút'), url: str(o.url, 500, 'link'), coupon: str(o.coupon, 58, 'mã giảm giá'), start: str(o.start, 10, 'ngày'), end: str(o.end, 10, 'ngày'), price: Math.round(num(o.price, 1e12)) }, media_ids: list(body.media_ids, 10, 64, 'ảnh'), created_at: cu ? cu.x.created_at : now() };
   if (!c.title && !c.body) throw new Fail('Bạn điền tiêu đề hoặc nội dung trước nhé.');
   const chans = d.channels.filter(k => (body.channels || []).includes(k.id)), ngay = body.mode === 'now'; if (!chans.length) throw new Fail('Bạn chọn ít nhất một nơi đăng.');
   if (ngay && !d.is_sample) for (const k of chans) { const p = P(k.platform); if (!p.manualReason(c)) p.validate(c, d.info); }
@@ -173,16 +178,25 @@ async function luuBai(body, id) {
 on('POST', 'contents', ({ body }) => luuBai(body)); on('PUT', 'contents/:id', ({ id, body }) => luuBai(body, id));
 on('DELETE', 'contents/:id', async ({ id }) => {
   const { d, x } = await baiCua(id); if (x.publications.some(p => p.status === 'publishing')) throw new Fail('Bài đang được đăng, bạn đợi một chút nhé.');
-  for (const p of x.publications) { const c = d.channels.find(k => k.id === p.channel_id); if (!p.external_id) continue; if (!c?.connection_id) throw new Fail('Hồ sơ này đã ngắt kết nối nên phần mềm không gỡ bài trên nền tảng được. Bạn kết nối lại rồi xóa nhé.'); await voi(c.connection_id, P(c.platform).scopes, t => P(c.platform).unpublish({ channel: c, token: t, externalId: p.external_id })); }
+  for (const p of x.publications) { const c = d.channels.find(k => k.id === p.channel_id); if (!p.external_id) continue; if (!c?.connection_id) throw new Fail('Hồ sơ này đã ngắt kết nối nên phần mềm không gỡ bài trên nền tảng được. Bạn kết nối lại rồi xóa nhé.'); await voi(c.connection_id, P(c.platform).scopes, t => P(c.platform).unpublish({ channel: c, token: t, externalId: p.external_id })); await nk.ghi(d.id, { loai: 'go-bai', ten: x.title || x.body.slice(0, 80), channel_id: c.id, tt: 'xong', link: P(c.platform).linkXem?.(c) || '' }); }
   await kho.suaDN(d.id, d => { d.contents = d.contents.filter(c => c.id !== id); }); await donAnh();
 });
 const pubCua = id => tim(d => d.contents.some(c => c.publications.some(p => p.id === id)), 'Không tìm thấy bài này.');
-on('POST', 'publications/:id/done', async ({ id }) => { const { d } = await pubCua(id); await suaPub(d.id, id, p => { if (!['manual', 'failed'].includes(p.status)) throw new Fail('Trạng thái bài đã thay đổi.'); Object.assign(p, { status: 'published', error: null, published_at: now() }); }); });
+on('POST', 'publications/:id/done', async ({ id }) => { const { d } = await pubCua(id); const m = await suaPub(d.id, id, (p, c, d) => { if (!['manual', 'failed'].includes(p.status)) throw new Fail('Trạng thái bài đã thay đổi.'); Object.assign(p, { status: 'published', error: null, published_at: now() }); return { loai: { post: 'bai', service: 'dich-vu' }[c.type] || 'san-pham', ten: c.title || c.body.slice(0, 80), channel_id: p.channel_id, tt: 'tay', link: d.channels.find(k => k.id === p.channel_id)?.data.mapsLink || '' }; }); await nk.ghi(d.id, m); });
 on('POST', 'publications/:id/retry', async ({ id }) => { const { d } = await pubCua(id); await suaPub(d.id, id, p => { if (['published', 'publishing'].includes(p.status)) throw new Fail('Bài này đã đăng hoặc đang được đăng.'); Object.assign(p, { status: 'publishing', giu: now(), error: null }); }); return dang(d.id, id); });
+/* Nhật ký */
+on('GET', 'nhat-ky', async () => (await tatCaDN()).filter(d => !d.is_sample).flatMap(d => nk.nhatKy(d).map(m => { const c = d.channels.find(c => c.id === m.channel_id); return { ...m, business_id: d.id, business: d.name, platform: c?.platform, xemDuoc: !!c?.connection_id && ['cho', 'len'].includes(m.tt) }; })).sort((a, b) => b.at.localeCompare(a.at)));
+/** Hỏi nền tảng xem mục này đã hiện chưa. */
+on('POST', 'nhat-ky/:id', async ({ id }) => {
+  const { d, x: m } = await tim(d => nk.nhatKy(d).find(m => m.id === id), 'Không tìm thấy mục này.'), c = d.channels.find(c => c.id === m.channel_id); if (!c?.connection_id) throw new Fail('Hồ sơ này chưa kết nối tài khoản.');
+  const p = P(c.platform), r = await voi(c.connection_id, p.scopes, t => p.kiemTra({ channel: c, token: t, muc: m }));
+  await kho.suaDN(d.id, d => { d.nhat_ky = nk.nhatKy(d).map(x => x.id === id ? { ...x, tt: r.tt, link: r.link || x.link, ghi: r.ghi ?? '', xem: now() } : x); });
+  return { tt: r.tt };
+});
 on('POST', 'media', async ({ body }) => { const id = newId(); await kho.ghi('anh:' + id, body); return { id }; });
 export const anh = id => kho.doc('anh:' + id);
 /** Bỏ ảnh không còn nội dung nào dùng. */
-async function donAnh() { const dung = new Set((await kho.tatCa('dn:')).flatMap(d => d.contents.map(c => c.media_id))); await kho.donAnh(dung); }
+async function donAnh() { const dung = new Set((await kho.tatCa('dn:')).flatMap(d => d.contents.flatMap(anhCua))); await kho.donAnh(dung); }
 
 on('POST', 'ai', async ({ body }) => { const d = await dn(body.business_id); return { prompt: contentPrompt(d, { type: TYPES.includes(body.type) ? body.type : 'post', kind: str(body.options?.kind, 30, 'kiểu bài'), topic: str(body.topic, 300, 'chủ đề'), platforms: nenTang.map(p => p.name).join(', ') }) }; });
 

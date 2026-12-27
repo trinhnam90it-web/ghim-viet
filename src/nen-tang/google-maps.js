@@ -16,8 +16,9 @@ const tenDV = s => s.freeFormServiceItem?.label?.displayName || s.structuredServ
 
 export function googleMaps() {
   async function call(token, url, method = 'GET', body) {
+    const tep = body instanceof Blob;
     let r;
-    try { r = await fetch(url, { method, headers: { authorization: 'Bearer ' + token, ...(body && { 'content-type': 'application/json' }) }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(30000) }); }
+    try { r = await fetch(url, { method, headers: { authorization: 'Bearer ' + token, ...(body && { 'content-type': tep ? body.type : 'application/json' }) }, body: tep ? body : body && JSON.stringify(body), signal: AbortSignal.timeout(tep ? 6e5 : 3e4) }); }
     catch { throw Object.assign(new Fail('Không kết nối được tới Google. Bạn thử lại sau nhé.'), { unsure: method !== 'GET' }); }
     const j = await r.json().catch(() => ({}));
     if (r.ok) return j;
@@ -28,7 +29,7 @@ export function googleMaps() {
       const chuaBat = /has not been used|disabled/i.test(m), phan = url.startsWith(host.v4) ? 'phần bài đăng và ảnh' : url.startsWith(host.rev) ? 'phần đánh giá' : '';
       throw new Fail(!chuaBat ? 'Google chưa cho phép: ' + m : phan ? `Google chưa mở ${phan} cho phần mềm này.` : 'API của Google chưa được bật cho dự án này, hoặc đơn xin quyền chưa được duyệt.', { chuaBat });
     }
-    throw Object.assign(new Fail('Google báo lỗi: ' + m), { unsure: r.status >= 500 && method !== 'GET', sai: r.status === 400 });
+    throw Object.assign(new Fail('Google báo lỗi: ' + m), { unsure: r.status >= 500 && method !== 'GET', sai: r.status === 400, mat: r.status === 404 });
   }
   async function pages(token, url, key, max = 10) {
     const out = []; let t = '';
@@ -53,12 +54,13 @@ export function googleMaps() {
         hours: groups.map(x => (x.from === x.to ? x.from : `${x.from} – ${x.to}`) + ': ' + x.h).join('; '),
         holiday: (l.specialHours?.specialHourPeriods || []).some(p => chuoiNgay(p.endDate || p.startDate) >= today)
       },
-      data: { reviewLink: l.metadata?.newReviewUri || '', mapsLink: l.metadata?.mapsUri || '', dichVu: (l.serviceItems || []).map(tenDV).filter(Boolean).slice(0, 200) }
+      data: { reviewLink: l.metadata?.newReviewUri || '', mapsLink: l.metadata?.mapsUri || '', placeId: l.metadata?.placeId || '', khoaDV: !l.metadata?.canModifyServiceList, dichVu: (l.serviceItems || []).map(tenDV).filter(Boolean).slice(0, 200) }
     };
   }
   // Đánh giá, và bài đăng cùng ảnh, nằm ở hai API riêng. API nào chưa mở thì vẫn lấy phần còn lại và ghi chú cho người dùng.
   const ghiChu = L => L.length ? `Google chưa mở phần ${L.join(' và phần ')} cho phần mềm. Các phần khác vẫn cập nhật được.` : null, neuMo = p => p.catch(e => { if (!e.chuaBat) throw e; return null; });
   const hoSo = (c, token, mask) => call(token, `${host.info}${loc(c)}?readMask=${mask}`), suaHoSo = (c, token, mask, b) => call(token, `${host.info}${loc(c)}?updateMask=${mask}`, 'PATCH', b);
+  const linkXem = c => c.data?.mapsLink || 'https://business.google.com/locations', linkDanhGia = c => c.data?.placeId ? 'https://search.google.com/local/reviews?placeid=' + encodeURIComponent(c.data.placeId) : linkXem(c);
   const loc = c => 'locations/' + c.external_id.split('/locations/')[1];
 
   return {
@@ -140,27 +142,34 @@ export function googleMaps() {
       return { ...out, state: st, more: true };
     },
 
-    async reply({ channel, token, interaction, text }) { await call(token, `${host.rev}${loc(channel)}/reviews/${encodeURIComponent(interaction.external_id)}/reply`, 'PATCH', { comment: text }); },
+    async reply({ channel, token, interaction, text }) {
+      await call(token, `${host.rev}${loc(channel)}/reviews/${encodeURIComponent(interaction.external_id)}/reply`, 'PATCH', { comment: text });
+      return { ref: interaction.external_id, link: linkDanhGia(channel) };
+    },
 
-    async publish({ channel, token, content: c, mediaUrl, info }) {
+    async publish({ channel, token, content: c, mediaUrls = [], info }) {
       if (c.type === 'service') {
         // Google chỉ cho ghi cả danh sách một lần, nên đọc danh sách mới nhất rồi thêm vào cuối, không đụng tới các mục đang có.
         const l = await hoSo(channel, token, 'categories,metadata,serviceItems'), cu = l.serviceItems || [], ten = c.title.trim();
-        if (l.metadata?.canModifyServiceList === false) throw new Fail('Google không mở danh sách dịch vụ cho danh mục của hồ sơ này.');
         if (cu.some(s => tenDV(s).toLowerCase() === ten.toLowerCase())) throw new Fail(`Hồ sơ đã có dịch vụ "${ten}".`);
         const gia = Number(c.options.price) || 0;
-        await suaHoSo(channel, token, 'serviceItems', { serviceItems: [...cu, { ...(gia && { price: { currencyCode: 'VND', units: String(gia) } }), freeFormServiceItem: { category: l.categories.primaryCategory.name, label: { displayName: ten, ...(c.body.trim() && { description: c.body.trim() }), languageCode: 'vi' } } }] });
-        return { externalId: 'dich-vu/' + ten };
+        await suaHoSo(channel, token, 'serviceItems', { serviceItems: [...cu, { ...(gia && { price: { currencyCode: 'VND', units: String(gia) } }), freeFormServiceItem: { category: l.categories.primaryCategory.name, label: { displayName: ten, ...(c.body.trim() && { description: c.body.trim() }), languageCode: 'vi' } } }] }).catch(e => {
+          // Google bỏ trống cờ này khi hồ sơ không được sửa dịch vụ, nên chỉ dùng nó để giải thích lúc bị từ chối, không tự chặn trước.
+          throw e.sai && !l.metadata?.canModifyServiceList ? new Fail(`Google không cho hồ sơ này thêm dịch vụ qua phần mềm, thường do danh mục chính của hồ sơ. Google báo: ${e.message}`, { sai: true }) : e;
+        });
+        return { externalId: 'dich-vu/' + ten, link: linkXem(channel) };
       }
       const o = c.options, kind = o.kind || 'Tin cập nhật', b = { languageCode: 'vi', summary: c.body, topicType: 'STANDARD' };
       if (kind === 'Tin cập nhật' && c.title) b.summary = c.body.length + c.title.length < 1498 ? c.title + '\n\n' + c.body : c.body;
       if (kind !== 'Tin cập nhật') { b.topicType = kind === 'Ưu đãi' ? 'OFFER' : 'EVENT'; b.event = { title: c.title, schedule: { startDate: ymd(o.start), endDate: ymd(o.end) } }; }
       if (kind === 'Ưu đãi') b.offer = { ...(o.coupon && { couponCode: o.coupon }), ...(/^https?:/.test(o.url || '') && { redeemOnlineUrl: o.url }) };
       else if (CTA[o.cta]) b.callToAction = CTA[o.cta] === 'CALL' ? { actionType: 'CALL' } : { actionType: CTA[o.cta], url: o.url || info.web };
-      if (mediaUrl) b.media = [{ mediaFormat: 'PHOTO', sourceUrl: mediaUrl }];
-      const r = await call(token, `${host.v4}${channel.external_id}/localPosts`, 'POST', b);
+      if (mediaUrls.length) b.media = mediaUrls.map(sourceUrl => ({ mediaFormat: 'PHOTO', sourceUrl }));
+      const n = mediaUrls.length, r = await call(token, `${host.v4}${channel.external_id}/localPosts`, 'POST', b).catch(e => {
+        throw e.sai && n > 1 ? new Fail(`${e.message} Bài đang có ${n} ảnh. Bạn bấm Sửa, để lại một ảnh rồi đăng lại xem Google có nhận không.`, { sai: true }) : e;
+      });
       if (r.state === 'REJECTED') throw new Fail('Google đã từ chối bài này. Bạn kiểm tra lại nội dung và ảnh.');
-      return { externalId: r.name };
+      return { externalId: r.name, link: r.searchUrl || linkXem(channel), tt: r.state === 'LIVE' ? 'len' : 'cho', ghi: r.media && r.media.length < n ? `Google chỉ nhận ${r.media.length} trong ${n} ảnh.` : '' };
     },
     // Bài có thể đã đăng bằng tài khoản khác cùng quản trị hồ sơ, nên ghép lại đường dẫn theo tài khoản đang dùng.
     async unpublish({ channel, token, externalId }) {
@@ -172,8 +181,30 @@ export function googleMaps() {
       await call(token, `${host.v4}${channel.external_id}/localPosts/${externalId.split('/').pop()}`, 'DELETE');
     },
 
-    /** Thêm một ảnh vào hồ sơ. Google tự tải ảnh từ link công khai. */
-    async themAnh({ channel, token, mediaUrl }) { await call(token, `${host.v4}${channel.external_id}/media`, 'POST', { mediaFormat: 'PHOTO', locationAssociation: { category: 'ADDITIONAL' }, sourceUrl: mediaUrl }); },
+    /** Thêm một ảnh hoặc video vào hồ sơ: gửi thẳng tệp lên Google, không qua Drive. Cách này Google chỉ cho hồ sơ, không cho bài đăng. */
+    async themTep({ channel, token, tep }) {
+      const goc = `${host.v4}${channel.external_id}/media`, { resourceName } = await call(token, goc + ':startUpload', 'POST', {});
+      await call(token, `https://mybusiness.googleapis.com/upload/v1/media/${encodeURI(resourceName)}?upload_type=media`, 'POST', tep);
+      const r = await call(token, goc, 'POST', { mediaFormat: tep.type.startsWith('video/') ? 'VIDEO' : 'PHOTO', locationAssociation: { category: 'ADDITIONAL' }, dataRef: { resourceName } });
+      return { ref: r.name || null, link: r.googleUrl || linkXem(channel) };
+    },
+
+    linkXem,
+    /** Hỏi Google xem một dòng nhật ký đã hiện chưa. Trả { tt, link, ghi }. */
+    async kiemTra({ channel, token, muc }) {
+      const cuoi = (muc.ref || '').split('/').pop(), v4 = host.v4 + channel.external_id;
+      try {
+        if (muc.loai === 'bai') { const x = await call(token, `${v4}/localPosts/${cuoi}`); return { tt: x.state === 'LIVE' ? 'len' : x.state === 'REJECTED' ? 'tuchoi' : 'cho', link: x.searchUrl }; }
+        if (muc.loai === 'anh' || muc.loai === 'video') { const x = await call(token, `${v4}/media/${cuoi}`); return { tt: 'len', link: x.googleUrl }; }
+        if (muc.loai === 'tra-loi') {
+          const r = (await call(token, `${host.rev}${loc(channel)}/reviews/${encodeURIComponent(muc.ref)}`)).reviewReply; if (!r) return { tt: 'mat' };
+          return { tt: r.reviewReplyState === 'REJECTED' ? 'tuchoi' : r.reviewReplyState === 'PENDING' ? 'cho' : 'len', ghi: r.policyViolation ? 'Lý do của Google: ' + r.policyViolation.toLowerCase().replaceAll('_', ' ') : '', link: linkDanhGia(channel) };
+        }
+        const l = await hoSo(channel, token, 'metadata,serviceItems');
+        if (muc.loai === 'dich-vu' && !(l.serviceItems || []).some(x => tenDV(x) === muc.ref.slice(8))) return { tt: 'mat' };
+        return { tt: l.metadata?.hasPendingEdits ? 'cho' : 'len', ghi: l.metadata?.hasPendingEdits ? 'Google đang duyệt thay đổi của hồ sơ.' : '' };
+      } catch (e) { if (e.mat) return { tt: 'mat' }; throw e; }
+    },
 
     /** Việc riêng của Google Maps. Trả về ra: kết quả cho màn hình, luu: phần cần ghi vào kho. */
     viec: {
@@ -187,7 +218,7 @@ export function googleMaps() {
         const chinh = (await hoSo(channel, token, 'categories')).categories?.primaryCategory?.name; if (!chinh) throw new Fail('Hồ sơ chưa có danh mục chính. Bạn đặt trên Google trước nhé.');
         const phu = body.phu.filter(x => x.id !== chinh).slice(0, 9);
         await suaHoSo(channel, token, 'categories', { categories: { primaryCategory: { name: chinh }, additionalCategories: phu.map(x => ({ name: x.id })) } });
-        return { luu: { info: { cats2: phu.map(x => x.ten) } } };
+        return { luu: { info: { cats2: phu.map(x => x.ten) } }, nhat: { loai: 'danh-muc', ten: phu.map(x => x.ten).join(', ') || 'Bỏ hết danh mục phụ' } };
       },
       async docGioLe({ channel, token }) {
         const L = (await hoSo(channel, token, 'specialHours')).specialHours?.specialHourPeriods || [];
@@ -203,7 +234,7 @@ export function googleMaps() {
           return { startDate: ymd(x.ngay), openTime: tuGio(x.mo), endDate: ymd(cuoi), closeTime: tuGio(x.dong) };
         });
         await suaHoSo(channel, token, 'specialHours', { specialHours: { specialHourPeriods: L } });
-        return { luu: { info: { holiday: L.length > 0 } } };
+        return { luu: { info: { holiday: L.length > 0 } }, nhat: { loai: 'gio-le', ten: body.ds.map(x => x.ngay.split('-').reverse().join('/') + (x.nghi ? ' nghỉ' : ` mở ${x.mo} đến ${x.dong}`)).join(', ') || 'Bỏ hết giờ ngày lễ' } };
       }
     },
 
