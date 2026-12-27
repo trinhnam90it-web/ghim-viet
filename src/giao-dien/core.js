@@ -30,7 +30,7 @@ export let B = null;
 export async function loadSession() { const s = await api('session'); for (const k of Object.keys(S)) delete S[k]; Object.assign(S, s); document.title = s.workspace.app_name; }
 /** Các doanh nghiệp nằm trong lựa chọn Tất cả. Có doanh nghiệp thật thì không trộn dữ liệu mẫu vào. */
 const nhom = () => { const that = S.businesses.filter(b => !b.is_sample); return that.length ? that : S.businesses; };
-async function docDN(id) {
+export async function docDN(id) {
   const d = await api(`businesses/${id}/data`);
   for (const k of ['channels', 'contents', 'interactions', 'competitors']) for (const x of d[k]) x.biz = id; // để còn biết của ai khi gộp
   for (const i of d.interactions) i.date = new Date(i.created_at);
@@ -49,6 +49,9 @@ export async function openBiz(id) {
   for (const [m, u] of Object.entries(B?.hinh || {})) if (!hinh[m]) URL.revokeObjectURL(u);
   B = { ...(mot ? ds[0] : gopDN(ds)), hinh };
 }
+let dich = null;
+/** Doanh nghiệp mà hộp thoại đang mở làm việc cho. Nhờ vậy đang xem Tất cả vẫn làm được cho một doanh nghiệp mà không phải chuyển màn hình. */
+export const dn = () => dich || B, datDich = d => { dich = d; };
 /** Doanh nghiệp của một mục (đánh giá, bài, kênh) đang hiện. */
 export const cuaAi = x => B.all ? B.ds.find(d => d.id === x.biz) : B;
 export const platform = id => S.platforms.find(p => p.id === id);

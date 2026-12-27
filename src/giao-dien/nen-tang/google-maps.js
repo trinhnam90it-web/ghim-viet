@@ -1,6 +1,6 @@
 // Màn hình riêng của Google Maps: Hiệu quả, Điểm SEO, Đối thủ, Mã QR.
 import qrcode from '../qrcode.cjs';
-import { $, $$, esc, nf, day, iso, opts, field, empty, hero, sec, api, B, toast, dlg, closeDlg, ask, copy, busy, save, shrink, go, render, openBiz } from '../core.js';
+import { $, $$, esc, nf, day, iso, opts, field, empty, hero, sec, api, B, toast, dlg, closeDlg, ask, copy, busy, save, shrink, go, render, openBiz, dn } from '../core.js';
 import { needBiz, filterReviews, capNhat, resetOverview, quenNhatKy } from '../pages-chung.js';
 
 const ID = 'google-maps';
@@ -12,7 +12,7 @@ const now = new Date(), F = { k: 0, y: now.getFullYear(), m: now.getMonth() };
 let Q = { text: 'Quét mã để chia sẻ trải nghiệm của bạn', color: '#22101b', logo: null, fmt: 'pdf' };
 
 const revs = () => { const K = new Set(chs().map(c => c.id)); return Z().interactions.filter(r => K.has(r.channel_id)); };
-const anhCo = () => cong(chs().map(c => c.data.photos || 0));
+const ch1 = () => dn().channels.find(c => c.platform === ID), anhCo = () => cong(chs().map(c => c.data.photos || 0));
 const avg = a => a.length ? a.reduce((s, r) => s + r.rating, 0) / a.length : 0;
 const met = (y, m, k) => { const K = new Set(chs().map(c => c.id)), th = `${y}-${String(m + 1).padStart(2, '0')}`; return cong(Z().metrics.filter(x => x.metric === METRICS[k][0] && x.month === th && K.has(x.channel_id)).map(x => x.value)); };
 const sum = (k, y = F.y, m = F.m) => m < 0 ? Array.from({ length: 12 }, (_, i) => met(y, i, k)).reduce((a, b) => a + b, 0) : met(y, m, k);
@@ -129,14 +129,14 @@ function reportText() {
   return `Báo cáo Google Maps tháng ${m + 1}/${F.y}\n${B.name}\n\n` + METRICS.map((t, i) => { const p = met(py, pm, i); return `${t[1]}: ${nf(met(F.y, m, i))}${p ? ` (tháng trước ${nf(p)})` : ''}`; }).join('\n') + `\nĐánh giá mới: ${R.length}${R.length ? `, trung bình ${nf(avg(R), 1)} sao` : ''}\nĐã trả lời: ${R.filter(r => r.reply).length}/${R.length}\nĐiểm SEO hiện tại: ${total()}/100`;
 }
 /* Danh mục phụ, giờ ngày lễ, ảnh: gửi thẳng lên hồ sơ */
-const viec = (ten, body = {}) => api(`channels/${ch().id}/viec/${ten}`, 'POST', body);
+const viec = (ten, body = {}) => api(`channels/${ch1().id}/viec/${ten}`, 'POST', body);
 let DM = { phu: [], ds: null }, LE = [];
 const LE_CO_DINH = [['01-01', 'Tết Dương lịch'], ['04-30', 'Giải phóng miền Nam'], ['05-01', 'Quốc tế Lao động'], ['09-02', 'Quốc khánh']];
 const leToi = () => { const h = iso(new Date()), y = new Date().getFullYear(); return LE_CO_DINH.map(([d, t]) => [`${y}-${d}` >= h ? `${y}-${d}` : `${y + 1}-${d}`, t]).sort().filter(([d]) => !LE.some(x => x.ngay === d)); };
-const veDM = () => dlg(`<h2>Danh mục phụ</h2><p class="m">Danh mục chính: ${esc(DM.chinh)}. Chỉ thêm danh mục đúng với việc bạn đang kinh doanh, tối đa 9.</p><div class="list">${DM.phu.map((x, i) => `<div class="line"><span>${esc(x.ten)}</span><button type="button" class="txt" data-a="bodm" data-v="${i}">Bỏ</button></div>`).join('') || empty('Chưa có danh mục phụ.')}</div>
+const veDM = () => dlg(`<h2>Danh mục phụ</h2><p><strong>${esc(dn().name)}</strong></p><p class="m">Danh mục chính: ${esc(DM.chinh)}. Chỉ thêm danh mục đúng với việc bạn đang kinh doanh, tối đa 9.</p><div class="list">${DM.phu.map((x, i) => `<div class="line"><span>${esc(x.ten)}</span><button type="button" class="txt" data-a="bodm" data-v="${i}">Bỏ</button></div>`).join('') || empty('Chưa có danh mục phụ.')}</div>
 <form class="form" data-form="timdm"><label>Tìm danh mục<input id="dmq" value="${esc(DM.tim || '')}" placeholder="Ví dụ: Cửa hàng mũ" required minlength="2"></label><button style="justify-self:start">Tìm</button></form>${DM.ds ? `<div class="chips" style="flex-wrap:wrap">${DM.ds.map((x, i) => `<button data-a="themdm" data-v="${i}">+ ${esc(x.ten)}</button>`).join('') || empty('Không thấy danh mục nào. Google chỉ tìm theo chữ đầu của tên, bạn thử từ khác, ví dụ "Cửa hàng", "Nhà sản xuất".')}</div>` : ''}<div class="row foot"><button class="go" data-a="luudm">Lưu lên Google</button><button data-a="close">Hủy</button></div>`);
 const docLe = () => { LE = $$('[data-le]').map(x => ({ ngay: x.querySelector('[type=date]').value, nghi: x.querySelector('select').value === '1', mo: x.querySelectorAll('[type=time]')[0]?.value || '08:00', dong: x.querySelectorAll('[type=time]')[1]?.value || '17:00' })); };
-const veLe = () => dlg(`<h2>Giờ mở cửa ngày lễ</h2><p class="m">Khách xem Google Maps sẽ biết ngày đó bạn nghỉ hay mở. Tết Nguyên đán và ngày nghỉ khác thì bấm Thêm ngày.</p><div class="list">${LE.map((x, i) => `<div data-le class="row"><input type="date" aria-label="Ngày" value="${esc(x.ngay)}" min="${iso(new Date())}" style="width:auto"><select data-c="lenghi" aria-label="Nghỉ hay mở" style="width:auto">${opts([['1', 'Nghỉ cả ngày'], ['0', 'Mở cửa']], x.nghi ? '1' : '0')}</select>${x.nghi ? '' : `<input type="time" aria-label="Giờ mở" value="${esc(x.mo)}" style="width:auto"><input type="time" aria-label="Giờ đóng" value="${esc(x.dong)}" style="width:auto">`}<button type="button" class="txt" data-a="bole" data-v="${i}">Bỏ</button></div>`).join('') || empty('Chưa đặt ngày nào.')}</div><div class="chips" style="flex-wrap:wrap">${leToi().map(([d, t]) => `<button data-a="themle" data-v="${d}">+ ${t} ${day(d + 'T00:00')}</button>`).join('')}<button data-a="themle" data-v="">+ Thêm ngày</button></div><div class="row foot"><button class="go" data-a="luule">Lưu lên Google</button><button data-a="close">Hủy</button></div>`);
+const veLe = () => dlg(`<h2>Giờ mở cửa ngày lễ</h2><p><strong>${esc(dn().name)}</strong></p><p class="m">Khách xem Google Maps sẽ biết ngày đó bạn nghỉ hay mở. Tết Nguyên đán và ngày nghỉ khác thì bấm Thêm ngày.</p><div class="list">${LE.map((x, i) => `<div data-le class="row"><input type="date" aria-label="Ngày" value="${esc(x.ngay)}" min="${iso(new Date())}" style="width:auto"><select data-c="lenghi" aria-label="Nghỉ hay mở" style="width:auto">${opts([['1', 'Nghỉ cả ngày'], ['0', 'Mở cửa']], x.nghi ? '1' : '0')}</select>${x.nghi ? '' : `<input type="time" aria-label="Giờ mở" value="${esc(x.mo)}" style="width:auto"><input type="time" aria-label="Giờ đóng" value="${esc(x.dong)}" style="width:auto">`}<button type="button" class="txt" data-a="bole" data-v="${i}">Bỏ</button></div>`).join('') || empty('Chưa đặt ngày nào.')}</div><div class="chips" style="flex-wrap:wrap">${leToi().map(([d, t]) => `<button data-a="themle" data-v="${d}">+ ${t} ${day(d + 'T00:00')}</button>`).join('')}<button data-a="themle" data-v="">+ Thêm ngày</button></div><div class="row foot"><button class="go" data-a="luule">Lưu lên Google</button><button data-a="close">Hủy</button></div>`);
 /** Xem trước video có hợp với giới hạn của Google không, để khỏi chờ tải lên rồi mới bị từ chối. */
 const xetVideo = f => new Promise((ok, no) => {
   if (f.size > 75 * 1048576) return no(new Error('video nặng quá 75 MB.'));
@@ -144,7 +144,7 @@ const xetVideo = f => new Promise((ok, no) => {
   v.preload = 'metadata'; v.onerror = () => xong('trình duyệt không đọc được video này, bạn thử dạng MP4.');
   v.onloadedmetadata = () => xong(Number.isFinite(v.duration) && v.duration > 30.5 ? `video dài ${Math.round(v.duration)} giây, Google chỉ nhận tối đa 30 giây.` : Math.min(v.videoWidth, v.videoHeight) < 720 ? 'video chưa đủ nét, cần từ 720p.' : ''); v.src = u;
 });
-const canNoi = () => { if (!ch()?.connected) throw new Error('Hồ sơ này chưa kết nối tài khoản Google.'); };
+const canNoi = () => { if (!ch1()?.connected) throw new Error('Hồ sơ này chưa kết nối tài khoản Google.'); };
 
 const re = async () => { await openBiz(B.id); render(); };
 export const googleMaps = {
@@ -155,8 +155,8 @@ export const googleMaps = {
   actions: {
     async xemmap(v) { await openBiz(v); render(); scrollTo(0, 0); },
     metric(v) { F.k = +v; render(); }, month(v) { F.m = F.m === +v ? -1 : +v; render(); }, score() { go('maps-diem-seo'); }, qr() { go('maps-ma-qr'); },
-    gmreviews() { filterReviews({ ch: 'google-maps', st: revs().some(r => !r.reply) ? 'cho' : '' }); go('tuong-tac'); }, gmlow() { filterReviews({ ch: 'google-maps', star: '1' }); go('tuong-tac'); },
-    maps() { window.open(ch()?.data.mapsLink || 'https://business.google.com/', '_blank', 'noopener'); },
+    gmreviews(_, b, d) { filterReviews({ dn: B.all && d ? d.id : '', ve: location.hash.slice(1), st: revs().some(r => !r.reply) ? 'cho' : '' }); go('tuong-tac'); }, gmlow() { filterReviews({ ve: location.hash.slice(1), star: '1' }); go('tuong-tac'); },
+    maps() { window.open(ch1()?.data.mapsLink || 'https://business.google.com/', '_blank', 'noopener'); },
     gbp() { window.open('https://business.google.com/locations', '_blank', 'noopener'); },
     danhmuc: (_, b) => busy(b, 'Đang tải…', async () => { canNoi(); DM = { ds: null, ...await viec('docDanhMuc') }; veDM(); }),
     themdm(v) { const x = DM.ds[v]; if (DM.phu.length >= 9) return toast('Google cho tối đa 9 danh mục phụ.'); if (!DM.phu.some(p => p.id === x.id) && x.ten !== DM.chinh) DM.phu.push(x); veDM(); }, bodm(v) { DM.phu.splice(v, 1); veDM(); },
@@ -164,7 +164,7 @@ export const googleMaps = {
     giole: (_, b) => busy(b, 'Đang tải…', async () => { canNoi(); LE = (await viec('docGioLe')).ds; veLe(); }),
     themle(v) { docLe(); LE.push({ ngay: v, nghi: true, mo: '08:00', dong: '17:00' }); veLe(); }, bole(v) { docLe(); LE.splice(v, 1); veLe(); },
     luule: (_, b) => busy(b, 'Đang gửi…', async () => { docLe(); await viec('luuGioLe', { ds: LE }); closeDlg(); await re(); toast('Đã gửi giờ ngày lễ lên Google.'); }),
-    themanh() { canNoi(); dlg(`<h2>Thêm ảnh, video vào hồ sơ</h2><form class="form" data-form="anhmaps"><label>Chọn ảnh hoặc video, tối đa 10 tệp mỗi lần<input id="manh" type="file" accept="image/*,video/*" multiple required></label><p class="m">Ảnh và video sẽ hiện công khai trên Google Maps của ${esc(B.name)}. Ảnh có cạnh ngắn từ 250 điểm. Video dài tối đa 30 giây, nặng tối đa 75 MB, độ nét từ 720p.</p><div class="row foot"><button class="go">Đưa lên Google</button><button type="button" data-a="close">Hủy</button></div></form>`); },
+    themanh() { canNoi(); dlg(`<h2>Thêm ảnh, video vào hồ sơ</h2><form class="form" data-form="anhmaps"><label>Chọn ảnh hoặc video, tối đa 10 tệp mỗi lần<input id="manh" type="file" accept="image/*,video/*" multiple required></label><p class="m">Ảnh và video sẽ hiện công khai trên Google Maps của ${esc(dn().name)}. Ảnh có cạnh ngắn từ 250 điểm. Video dài tối đa 30 giây, nặng tối đa 75 MB, độ nét từ 720p.</p><div class="row foot"><button class="go">Đưa lên Google</button><button type="button" data-a="close">Hủy</button></div></form>`); },
     gmsync: (_, b) => busy(b, 'Đang cập nhật…', () => capNhat(chs().filter(c => c.connected), b)),
     report() { dlg(`<h2>Báo cáo tháng</h2><div class="rep">${esc(reportText())}</div><div class="row foot"><button class="go" data-a="copyrep">Sao chép</button><button data-a="csv">Tải bảng cả năm (CSV)</button><button data-a="close">Đóng</button></div>`); }, copyrep() { copy(reportText()); },
     csv() { const rows = [['Tháng', ...METRICS.map(m => m[1]), 'Đánh giá mới'], ...Array.from({ length: 12 }, (_, i) => [`${i + 1}/${F.y}`, ...METRICS.map((_, k) => met(F.y, i, k)), revs().filter(r => r.date.getFullYear() === F.y && r.date.getMonth() === i).length])]; save(new Blob(['\ufeff' + rows.map(r => r.join(',')).join('\n')], { type: 'text/csv' }), `bao-cao-${F.y}.csv`); },
@@ -181,15 +181,15 @@ export const googleMaps = {
   forms: {
     timdm: (g, b) => busy(b, 'Đang tìm…', async () => { DM.tim = g('dmq'); DM.ds = (await viec('timDanhMuc', { tim: DM.tim })).ds; veDM(); }),
     anhmaps: (_, b) => busy(b, 'Đang gửi…', async () => {
-      const L = [...$('#manh').files].slice(0, 10), loi = []; let ok = 0;
+      const kenh = ch1().id, L = [...$('#manh').files].slice(0, 10), loi = []; let ok = 0;
       for (const f of L) {
         b.textContent = `Đang gửi ${ok + loi.length + 1}/${L.length}…`; let tep;
         try { if (f.type.startsWith('video/')) { await xetVideo(f); tep = f; } else { const c = await shrink(f, 2048); if (Math.min(c.width, c.height) < 250) throw new Error('ảnh nhỏ quá, cần từ 250 điểm.'); tep = await blobOf(c, 'image/jpeg'); } }
         catch (e) { loi.push(`${f.name}: ${e.message}`); continue; }
-        try { await api(`channels/${ch().id}/media/${encodeURIComponent(f.name)}`, 'POST', tep); ok++; } catch (e) { loi.push(`${f.name}: ${e.message}`); if (/kết nối|hạn mức|lượt|Phiên/.test(e.message)) break; }
+        try { await api(`channels/${kenh}/media/${encodeURIComponent(f.name)}`, 'POST', tep); ok++; } catch (e) { loi.push(`${f.name}: ${e.message}`); if (/kết nối|hạn mức|lượt|Phiên/.test(e.message)) break; }
       }
       closeDlg(); quenNhatKy(); await re();
       if (loi.length) dlg(`<h2>Đã gửi ${ok}/${L.length} tệp</h2><div class="list">${loi.map(t => `<p style="overflow-wrap:anywhere">${esc(t)}</p>`).join('')}</div><button data-a="close">Đóng</button>`); else toast(`Đã gửi ${ok} tệp lên Google. Xem ở mục Nhật ký.`);
     }),
-    rival: (g, b) => busy(b, 'Đang thêm…', async () => { await api(`businesses/${B.id}/competitors`, 'POST', { platform: ID, name: g('vname'), ...Object.fromEntries(['star', 'n', 'fresh', 'photos', 'posts', 'km'].map(k => [k, g('v' + k)])) }); closeDlg(); await re(); toast('Đã thêm đối thủ.'); }) }
+    rival: (g, b) => busy(b, 'Đang thêm…', async () => { await api(`businesses/${dn().id}/competitors`, 'POST', { platform: ID, name: g('vname'), ...Object.fromEntries(['star', 'n', 'fresh', 'photos', 'posts', 'km'].map(k => [k, g('v' + k)])) }); closeDlg(); await re(); toast('Đã thêm đối thủ.'); }) }
 };

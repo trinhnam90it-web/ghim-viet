@@ -1,5 +1,5 @@
 // Các trang quản lý: Doanh nghiệp, Nền tảng & kết nối, Sao lưu, Cài đặt.
-import { $, $$, esc, nf, at, empty, field, hero, sec, api, S, B, platform, toast, dlg, closeDlg, ask, busy, save, render, refresh, openBiz } from './core.js';
+import { $, $$, esc, nf, at, empty, field, hero, sec, api, S, B, platform, toast, dlg, closeDlg, ask, busy, save, render, refresh, openBiz, docDN, dn, datDich } from './core.js';
 import { resetOverview, syncChannel } from './pages-chung.js';
 import { UI } from './nen-tang/index.js';
 
@@ -34,7 +34,7 @@ ${b?.error ? `<p>${esc(b.error)}</p>` : ''}<div class="row">${b?.connected ? `<b
 
 async function editDlg(id) {
   let b = { id: '', name: '', info: { cat: '', cats2: [], addr: '', phone: '', web: '', hours: '', holiday: false, desc: '', topics: ['Giới thiệu doanh nghiệp', 'Giới thiệu một sản phẩm', 'Lịch nghỉ dịp lễ'] } }, live = [];
-  if (id) { if (B?.id !== id) await openBiz(id); b = B; live = B.channels.filter(c => c.connected); }
+  if (id) { b = B?.id === id ? B : await docDN(id); datDich(b); live = b.channels.filter(c => c.connected); }
   const c = b.info, free = new Set(live.flatMap(x => platform(x.platform).editable)), ro = k => live.length && !free.has(k) ? 'readonly' : '';
   dlg(`<h2>${id ? 'Sửa thông tin' : 'Thêm doanh nghiệp'}</h2>${live.length ? '<p class="m">Hồ sơ này đã kết nối. Mô tả, số điện thoại và website khi lưu sẽ gửi lên nền tảng. Các ô mờ thì bạn sửa trên nền tảng hoặc bằng nút bên dưới, phần mềm tự lấy về.</p><div class="row">' + UI.filter(u => live.some(c => c.platform === u.id)).flatMap(u => u.nutSua || []).map(([a, t]) => `<button type="button" data-a="${a}">${t}</button>`).join('') + '</div>' : ''}<form class="form" data-form="biz" data-v="${esc(id || '')}">${field('cname', 'Tên', b.name, `required maxlength="120" ${ro('name')}`)}<div class="pair">${field('ccat', 'Danh mục chính', c.cat, ro('cat'))}${field('ccat2', 'Danh mục phụ (cách nhau bằng dấu phẩy)', c.cats2.join(', '), ro('cats2'))}</div>${field('caddr', 'Địa chỉ', c.addr, ro('addr'))}<div class="pair">${field('cphone', 'Số điện thoại', c.phone, 'inputmode="tel" ' + ro('phone'))}${field('cweb', 'Website', c.web, 'inputmode="url" placeholder="https://" ' + ro('web'))}</div>${field('chours', 'Giờ mở cửa', c.hours, ro('hours'))}<label class="pick"><input type="checkbox" id="chol" ${c.holiday ? 'checked' : ''} ${live.length ? 'disabled' : ''}><span>Đã đặt giờ cho ngày lễ sắp tới</span></label><label>Mô tả<textarea id="cdesc" rows="6" maxlength="750" ${ro('desc')}>${esc(c.desc)}</textarea></label><label>Chủ đề hay viết bài (mỗi dòng một chủ đề)<textarea id="ctopics" rows="4">${esc(c.topics.join('\n'))}</textarea></label><div class="row foot"><button class="go">Lưu</button><button type="button" data-a="close">Hủy</button></div></form>`);
 }
@@ -48,7 +48,7 @@ async function restoreText(text) {
 const g = id => $('#' + id).value.trim();
 
 export const actions = {
-  addbiz: () => editDlg(''), editbiz: (v, b) => busy(null, '', () => editDlg(v || B.id)),
+  addbiz: () => editDlg(''), editbiz: (v, b) => busy(null, '', () => editDlg(v || dn().id)),
   async delbiz(v, b) { const x = S.businesses.find(s => s.id === v); if (await ask(`Xóa ${x.name}?`, 'Đánh giá, bài đăng và số liệu của doanh nghiệp này trong phần mềm sẽ mất. Hồ sơ trên Google không bị ảnh hưởng.', 'Xóa')) await busy(b, 'Đang xóa…', async () => { await api('businesses/' + v, 'DELETE'); resetOverview(); await refresh(); toast('Đã xóa.'); }); },
   unsample: (_, b) => busy(b, 'Đang xóa…', async () => { await api('sample', 'DELETE'); resetOverview(); await refresh(); toast('Đã xóa dữ liệu mẫu.'); }),
   choose: (v, b) => busy(b, 'Đang tìm hồ sơ…', async () => {
@@ -70,7 +70,7 @@ export const files = { rfile: async f => restoreText(await f.text()) };
 export const forms = {
   biz: (_, b, f) => busy(b, 'Đang lưu…', async () => {
     const v = f.dataset.v, x = { name: g('cname'), cat: g('ccat'), cats2: g('ccat2').split(',').map(s => s.trim()).filter(Boolean), addr: g('caddr'), phone: g('cphone'), web: g('cweb'), hours: g('chours'), holiday: $('#chol').checked, desc: g('cdesc'), topics: g('ctopics').split('\n').map(s => s.trim()).filter(Boolean) };
-    const r = await api('businesses' + (v ? '/' + v : ''), v ? 'PUT' : 'POST', x); closeDlg(); resetOverview(); await refresh(v || r.id); toast('Đã lưu thông tin.');
+    const r = await api('businesses' + (v ? '/' + v : ''), v ? 'PUT' : 'POST', x); closeDlg(); resetOverview(); await refresh(); toast('Đã lưu thông tin.');
   }),
   choose: (_, b, f) => busy(b, 'Đang thêm…', async () => {
     const items = $$('[data-ext]:checked:not(:disabled)').map(x => x.dataset.ext); if (!items.length) return toast('Bạn chọn ít nhất một hồ sơ.');

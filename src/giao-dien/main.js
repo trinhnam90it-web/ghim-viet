@@ -1,5 +1,5 @@
 // Khung phần mềm: menu, chuyển trang, nhận thao tác. Danh sách nền tảng lấy từ platforms/index.js.
-import { $, esc, ic, logo, S, B, link, loadSession, openBiz, toast, dlg, closeDlg, baseActions, go } from './core.js';
+import { $, esc, ic, logo, S, B, link, loadSession, openBiz, toast, dlg, closeDlg, baseActions, go, datDich } from './core.js';
 import { khoiDong, tuSaoLuu } from '../loi/may.js';
 import * as chung from './pages-chung.js';
 import * as quanLy from './pages-quan-ly.js';
@@ -8,11 +8,15 @@ import { UI } from './nen-tang/index.js';
 const V = { ...chung.pages, ...quanLy.pages, ...Object.assign({}, ...UI.map(u => u.views)) };
 const group = k => Object.assign({}, chung[k], quanLy[k], ...UI.map(u => u[k]));
 // Vào một thẻ từ menu thì luôn xem Tất cả. Nút trong trang dùng go() trực tiếp nên giữ doanh nghiệp đang chọn.
-const vaoThe = async v => { if (B && !B.all) await openBiz(''); go(v); };
-/** Làm một việc cho đúng một doanh nghiệp. v là "tên việc|mã doanh nghiệp". */
-const lam1 = async (v, b) => { const [viec, id] = v.split('|'); closeDlg(); await openBiz(id); render(); await A[viec](undefined, b); };
+const vaoThe = async v => { chung.quenLoc(); if (B && !B.all) await openBiz(''); go(v); };
+/** Làm một việc cho đúng một doanh nghiệp, màn hình vẫn ở Tất cả. v là "tên việc|mã doanh nghiệp". */
+const lam1 = async (v, b) => { const [viec, id] = v.split('|'); const d = B.all ? B.ds.find(d => d.id === id) : B; closeDlg(); datDich(d); await A[viec](undefined, b, d); };
 const canMot = new Set(['editbiz', ...UI.flatMap(u => u.canMot || [])]);
 const hoiDN = viec => dlg(`<h2>Bạn làm việc này cho doanh nghiệp nào?</h2><div class="list">${B.ds.map(d => `<div class="line"><h3>${esc(d.name)}</h3><button data-a="lam1" data-v="${viec}|${d.id}">Chọn</button></div>`).join('')}</div><button data-a="close">Hủy</button>`);
+const bam = (viec, v, b) => {
+  if (canMot.has(viec) && !v && !b.closest('#dlg')) { if (B?.all) return hoiDN(viec); datDich(null); } // nút nằm trong hộp thoại thì làm tiếp cho doanh nghiệp của hộp đó
+  return A[viec](v, b);
+};
 const A = { ...baseActions, go: vaoThe, lam1, more, ...group('actions') }, C = { co: async v => { await openBiz(v); }, ...group('changes') }, I = group('inputs'), F = group('files'), FORM = group('forms');
 
 const main = [['tong-quan', 'Tổng quan', 'home'], ['noi-dung', 'Nội dung', 'pen'], ['tuong-tac', 'Đánh giá', 'star']], nhatKy = ['nhat-ky', 'Nhật ký', 'log'];
@@ -36,7 +40,7 @@ function render() {
 link({ render });
 
 const run = async f => { try { await f(); } catch (e) { console.error(e); toast(e.message); } };
-addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) run(() => B?.all && canMot.has(b.dataset.a) && !b.dataset.v ? hoiDN(b.dataset.a) : A[b.dataset.a](b.dataset.v, b)); else if (e.target === $('#dlg')) closeDlg(); });
+addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) run(() => bam(b.dataset.a, b.dataset.v, b)); else if (e.target === $('#dlg')) closeDlg(); });
 addEventListener('change', e => run(async () => {
   const t = e.target, d = t.dataset;
   if (d.c) { await C[d.c](t.value); render(); } else if (d.f) { if (t.files[0]) { const f = t.multiple ? [...t.files] : t.files[0]; t.value = ''; await F[d.f](f); render(); } } else chung.onField(t);
