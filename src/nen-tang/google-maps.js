@@ -18,7 +18,7 @@ export function googleMaps() {
     const j = await r.json().catch(() => ({}));
     if (r.ok) return j;
     const m = j.error?.message || 'mã lỗi ' + r.status;
-    if (r.status === 429) throw new Fail(/quota/i.test(m) ? 'Google báo hết hạn mức API. Nếu đây là lần đầu, có thể đơn xin quyền chưa được duyệt.' : 'Google đang giới hạn tốc độ, bạn thử lại sau ít phút.');
+    if (r.status === 429) throw new Fail(/per day/i.test(m) ? 'Hôm nay đã dùng hết số lượt Google cho phép. Bạn làm tiếp vào ngày mai nhé.' : /quota/i.test(m) ? 'Google báo hết hạn mức API. Nếu đây là lần đầu, có thể đơn xin quyền chưa được duyệt.' : 'Google đang giới hạn tốc độ, bạn thử lại sau ít phút.');
     if (r.status === 401) throw new Fail('Phiên Google đã hết, bạn kết nối lại nhé.', { hetPhien: true });
     if (r.status === 403) {
       const chuaBat = /has not been used|disabled/i.test(m), phan = url.startsWith(host.v4) ? 'phần bài đăng và ảnh' : url.startsWith(host.rev) ? 'phần đánh giá' : '';
