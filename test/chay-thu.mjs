@@ -144,6 +144,14 @@ await thu('đăng nhiều ảnh, video vào hồ sơ; Nhật ký có link, kiể
   // Phần mềm có bản mới thì hiện lời mời.
   await q.route(/index\.html/, r => r.fulfill({ contentType: 'text/html', body: '<script src="./app.js?v=moi1">' })); await q.evaluate(() => { const n = Date.now; Date.now = () => n() + 7e5; document.dispatchEvent(new Event('visibilitychange', { bubbles: true })); }); await q.waitForSelector('#moi [data-a=taiban]'); await q.context().close();
 });
+await thu('dịch vụ: đăng cùng lúc cho doanh nghiệp khác, mô tả dài thì báo chứ không cắt, soạn tiếp bài có ảnh', async () => {
+  const q = await may({ viewport: { width: 1280, height: 860 } }), dem = l => (g.them[l]?.serviceItems || []).filter(s => s.freeFormServiceItem?.label.displayName === 'Nón nửa đầu').length;
+  await q.nav('ket-noi'); await q.click('main [data-a=connect]'); await q.waitForSelector('[data-ext]'); for (const x of await q.$$('[data-ext]')) await x.check(); await q.click('#dlg .go'); await q.bao('Đã thêm 2 hồ sơ'); await q.selectOption('#co', { label: 'Xưởng Thử Một' });
+  await q.nav('noi-dung'); await q.click('main [data-a=newdv]'); await q.fill('#dtitle', 'Nón nửa đầu'); await q.fill('#dprice', '45000'); await q.fill('#dbody', 'a'.repeat(310)); await q.waitForSelector('text=Dài quá 10 ký tự'); dung((await q.inputValue('#dbody')).length === 310);
+  await q.click('[data-a=draft]'); await q.bao('nháp'); await q.click('[data-a=editc]'); await q.fill('#dbody', 'Nhận sản xuất nón nửa đầu theo mẫu'); await q.check('[data-po]'); await q.screenshot({ path: ANH + 'dich-vu-nhieu.jpg', type: 'jpeg', fullPage: true });
+  await q.click('[data-a=publish]'); await q.waitForSelector('text=và 1 doanh nghiệp khác'); await q.click('[data-a=yes]'); await q.bao('Đã đăng 2 bài'); dung(dem(11) === 1 && dem(22) === 1, `${dem(11)} ${dem(22)}`);
+  await q.click('[data-a=baianh]'); await q.waitForSelector('#dimg'); dung(await q.inputValue('#dtype') === 'post' && (await q.inputValue('#dbody')).includes('Giá: 45.000')); await q.context().close();
+});
 await thu('nền tối', async () => { await p.emulateMedia({ colorScheme: 'dark' }); await p.nav('tuong-tac'); await p.chup('toi'); });
 await thu('không có lỗi ngầm nào', async () => { dung(!loi.length, loi.join('\n')); });
 await br.close(); srv.close(); console.log(hong ? `Hỏng ${hong}/${so} phần.` : `Đạt cả ${so} phần.`); process.exit(hong ? 1 : 0);
