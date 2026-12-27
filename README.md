@@ -13,6 +13,6 @@ Phần mềm quản lý Google Maps, sau này thêm được nền tảng khác.
 | `src/giao-dien/` | Màn hình. `giao-dien/nen-tang/` là màn hình riêng của từng nền tảng |
 | `tinh/` | Trang khung, màu sắc, biểu tượng, `cau-hinh.js` |
 | `docs/` | Bản đã đóng gói, GitHub Pages lấy từ đây. Không sửa tay |
-| `huong-dan/` | [Cài đặt và nhân bản](huong-dan/CAI-DAT.md), [thêm nền tảng](huong-dan/THEM-NEN-TANG.md) |
+| `huong-dan/` | [Cài đặt và nhân bản](huong-dan/CAI-DAT.md), [thêm nền tảng](huong-dan/THEM-NEN-TANG.md), [gộp vào phần mềm khác](huong-dan/GOP-VAO-PHAN-MEM-KHAC.md) |
 
 Sửa xong chạy `npm install` rồi `npm test`: đóng gói vào `docs/` và chạy thử trong Chromium với Google giả lập (cần Playwright).
