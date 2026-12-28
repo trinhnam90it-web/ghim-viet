@@ -37,6 +37,7 @@ function render() {
   if ($('.chips')) $('.chips').scrollLeft = x; chung.preview(); for (const u of UI) u.after?.();
   if (f && !$('#dlg').open) document.getElementById(f)?.focus({ preventScroll: true });
 }
+if (window.top === window) document.documentElement.classList.add('rieng'); // mở riêng thì có lề, nằm trong thẻ Google Maps thì sát khung
 link({ render });
 
 const run = async f => { try { await f(); } catch (e) { console.error(e); toast(e.message); } };
